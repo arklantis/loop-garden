@@ -4,6 +4,7 @@ let language='en';try{language=localStorage.getItem('loop-garden-language')==='z
 const textState=new WeakMap(),attributeState=new WeakMap(),entries=Object.entries(UI_EN).sort((a,b)=>b[0].length-a[0].length);
 const skip='script,style,textarea,[contenteditable="true"],[data-i18n-skip]';
 const patterns=[
+ [/（(\d+) 個音符）/g,(m,n)=>` (${n} notes)`],
  [/^辨識結果約 ([\d.]+) 拍，超過 8 小節。請縮短錄音、降低 BPM，或勾選壓縮後重新分析$/,(m,n)=>`The transcription is about ${n} beats, over 8 bars. Shorten the recording, lower BPM, or enable Fit and analyze again.`],
  [/^版本 (\d+)(.*)$/,(m,n,tail)=>`Version ${n}${translate(tail)}`],
  [/^第 (\d+) 小節$/,(m,n)=>`Bar ${n}`],

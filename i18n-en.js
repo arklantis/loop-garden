@@ -18,6 +18,8 @@ Loop Garden · 音樂實驗室|Loop Garden · Music Lab
 用電腦鍵盤彈奏並錄製；採用後仍可在音符區修改。|Play and record with your computer keyboard, then continue editing the notes below.
 直接在下方音符區點選新增、拖曳改音長；左側音名可升降音。|Click the grid below to add notes. Drag their right edge to resize; click a row label to change its accidental.
 選擇調性、可用音與曲風，再生成旋律和伴奏。已鎖定的軌道會保留。|Choose a key, available notes and style, then generate melody and accompaniment. Locked tracks are preserved.
+選好調性或可用音，就會自動生成主旋律、和弦、低音及節奏。按播放聽整套 Loop。|Choose a key, scale or notes to generate a complete loop automatically. Press Play to hear the melody, chords, bass and drums.
+更換調性會自動編出一套 Loop。|Changing the key or scale automatically generates a loop.
 選擇 MIDI、MusicXML 或錄音檔。先檢查片段與聲部，再採用。|Choose a MIDI, MusicXML or audio file. Review the excerpt and track mapping before applying.
 直接貼上 AI 回傳的完整專案 JSON；不需要另存文字檔。也可開啟本專案檔案。|Paste the complete project JSON returned by AI, or open a project file. No separate text file is needed.
 02 / 調性與伴奏|02 / Key and accompaniment
@@ -328,6 +330,16 @@ MusicXML：4/4 樂譜，保留音高、節奏、調號、休止及跨小節連�
 這個軌道已鎖定，請先解鎖再套用規則節奏。|Unlock the track before applying a Euclidean rhythm.
 請確認敲擊數、旋轉格數與隨機種子有效。|Check the hit count, rotation and random seed.
 請輸入有效的隨機種子|Enter a valid random seed
+沒有可生成的軌道，請先解鎖要生成的聲部。|Unlock a track before generating.
+按播放試聽|Press Play to listen
+按播放或試聽伴奏|Press Play or Preview Backing
+▶ 試聽伴奏|▶ Preview Backing
+■ 停止試聽伴奏|■ Stop Backing Preview
+目前沒有可播放的伴奏音符，或伴奏音量為零。|No audible backing notes. Check the notes and backing-track volume.
+目前沒有可播放的音符。選音階或生成後再播放。|Choose a scale or generate a loop before playing.
+正在試聽伴奏|Previewing backing tracks
+正在播放整套 Loop|Playing the full loop
+尚未生成|No arrangement yet
 至少選一個來源聲部與目標軌道|Map at least one source part to a target track.
 每個目標軌道只能對應一個來源；請將多餘聲部設為略過。|Each target track can receive only one source. Set extra parts to Skip.
 所選片段沒有可採用音符|The selected excerpt contains no usable notes.
