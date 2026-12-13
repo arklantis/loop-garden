@@ -33,8 +33,8 @@ JSON 保存本軟體的完整設定。開啟檔案後會先帶入專案欄位，
 手寫旋律，保留節奏|Manual melody, preserve rhythm
 曲調|Key
 調式|Scale
-大調|major
-自然小調|natural minor
+大調|Major
+自然小調|Natural minor
 自訂選音|Custom notes
 點選可用音；更換 Key 會將選音與現有旋律一起移調。|Choose available notes. Changing the key transposes the selection and existing pitched tracks.
 曲風方向|Musical style
@@ -255,7 +255,7 @@ lamejs／LAME（LGPL，原始碼）|lamejs / LAME (LGPL, source code)
 合成母音|Synthesized vowel
 合成鼓|Synthesized drums
 主旋律|Melody
-和弦伴奏|Chord accompaniment
+和弦伴奏|Chords
 伴奏|Accompaniment
 低音|Bass
 節奏|Rhythm
@@ -461,3 +461,44 @@ Object.assign(UI_EN, {
   "自訂": "custom",
   "取樣音源包括原有六種樂器，以及 VSCO 2 CE 的小提琴獨奏／群奏、中提琴群奏、大提琴群奏、法國號、雙簧管、豎琴。VSCO 取樣為 CC0。中國樂器二胡、琵琶、古箏、竹笛目前為程式合成近似，不是真實取樣。來源：N. P. Brosowsky / tonejs-instruments，原有取樣 CC BY 3.0；詳細來源、取樣音高對照與授權保存在 assets 及 SOURCES.md。鼓與「合成母音」由程式合成，母音不是錄製的真人合唱。此版用少量音高取樣移調，音色與演奏真實感仍需評估。已提供 WAV、MP3、MIDI、MusicXML 輸出。MIDI／MusicXML 使用通用音色對應，不含原音源與完整效果；專門的無縫循環匯出尚未提供。": "Samples include the original six instruments plus VSCO 2 CE solo/section violin, viola and cello sections, French horn, oboe and harp (CC0). Erhu, pipa, guzheng and dizi are original synthesized approximations, not recordings. Original tonejs-instruments samples by N. P. Brosowsky are CC BY 3.0; sources and pitch mappings are documented in assets and SOURCES.md. Drums and vowel sounds are synthesized; the vowel is not a real choir. Sparse samples are transposed between pitches, so realism remains limited. WAV, MP3, MIDI and MusicXML exports are available. MIDI/MusicXML use approximate instrument mappings without original sounds or full effects. Dedicated seamless-loop export is not available."
 });
+
+// Studio controls
+Object.assign(UI_EN,{'請先結束錄製並採用旋律。':'Finish recording and apply your take first.'});
+Object.assign(UI_EN, {
+ '復原':'Undo','重做':'Redo','專案':'Project','匯出':'Export','鍵盤':'Keyboard','音階':'Scale','畫音符':'Draw','哼唱':'Hum','匯入':'Import',
+ '八度':'Octave','音長':'Length','1 拍':'1 beat','2 拍':'2 beats','4 拍':'4 beats','插入休止符':'Insert rest','休止':'Rest','即時錄製':'Live recording','鋼琴鍵盤':'Piano keyboard',
+ '開始錄製':'Record','結束錄製':'Finish','對齊半拍':'Snap to eighths','採用錄音':'Use take','錄製音軌':'Record to',
+ '先按開始錄製，從第一個音開始計時。':'Press Record. Timing begins with the first note.',
+ '試用範例':'Try example','移除最後一個音':'Backspace','清空旋律':'Clear melody','選擇旋律用音':'Choose the notes for your melody',
+ '編曲設定':'Arrangement','進階':'Advanced','曲風':'Style','換一種編曲':'Generate a variation','換一版':'Variation',
+ '重複短句填滿小節':'Repeat phrase to fill bars','生成 Loop':'Generate loop','速度':'Tempo','長度':'Length',
+ '播放':'Play','停止':'Stop','只聽伴奏':'Backing only','混音與效果':'Mixer & FX','音軌':'Tracks','使用說明':'Help','關閉':'Close',
+ '按琴鍵輸入旋律，再按「生成 Loop」。':'Play a few notes, then select Generate loop.',
+ '點擊上方琴鍵，或按 A S D F …':'Click the piano or type A S D F …',
+ '點一下，再彈新音替換':'Click, then play a replacement note',
+ '彈新音替換，或再點一次取消。':'Play a replacement note, or click again to cancel.',
+ '已取消選取':'Selection cleared','清空並新建專案':'New blank project',
+ 'WAV · 無縫循環':'WAV · Seamless loop','只輸出完整小節，殘響與延遲尾音會接回開頭。':'Exports one exact cycle with effect tails wrapped onto the first beats.',
+ '已匯出循環 WAV。':'Loop WAV exported.','音符編輯':'Note editor','重配此軌':'Regenerate track','試聽全曲':'Play mix','獨聽此軌':'Solo track',
+ '演奏表情':'Expression','自然':'Natural','連奏':'Legato','斷奏':'Staccato','重音':'Accent','保持音':'Tenuto','力度':'Velocity',
+ '套用到選取音符':'Apply to note','套用到拍數範圍':'Apply to range','合奏':'Ensemble','靜音':'Mute',
+ '＋ 點此畫旋律':'+ Draw melody','更換和弦':'Change chord',
+ '請先選取音符或調整拍數範圍。':'Select a note or adjust the beat range.',
+ '演奏表情與力度已更新。':'Expression and velocity updated.',
+ '已採用旋律，按「生成 Loop」編配其他音軌。':'Take applied. Select Generate loop to arrange the other tracks.',
+ '選音階或自行點選用音，生成整套 Loop。':'Choose a scale or select notes to generate a complete loop.',
+ '主旋律已鎖定，請按鎖頭解鎖。':'Unlock the melody track first.',
+ '小節已滿，可加長小節或點音名替換。':'Phrase full. Add bars or select a note to replace it.',
+ '旋律已修改，按「生成 Loop」重新配樂。':'Melody changed. Select Generate loop to update the backing.',
+ '和弦已更新，低音已鎖定。':'Chord changed. Bass is locked.',
+ '已更新此處的和弦與低音。':'Chord and bass updated for this section.',
+ '先彈幾個音，或切到「音階」自動作曲。':'Play a few notes first, or use Scale to compose automatically.',
+ '沒有可播放的音符，請先輸入或取消靜音。':'Nothing audible. Add notes or unmute a track.',
+ '已復原':'Undone','已重做':'Redone','演奏表情無效':'Unknown expression',
+ '點琴鍵或按電腦鍵盤逐音輸入。Z／X 移動八度，空白鍵播放或停止。點音名後再彈，可替換該音。':'Click the piano or type notes. Z / X shifts octaves. Space toggles playback. Select a note in the phrase and play another to replace it.',
+ '按「生成 Loop」保留主旋律並編配和弦、低音與鼓。用「音階」可按選音生成整首曲子。鎖定的音軌會保留。':'Generate loop keeps your melody and adds chords, bass and drums. Scale composes a whole loop using selected notes. Locked tracks stay intact.',
+ '點小節上方的和弦可重新配和聲。點軌道開啟編輯，點空格新增音符，點音符選取，拖右端改長短，右鍵開啟選單。':'Change chords above the tracks. Open a track to edit notes. Click empty space to add, click a note to select, drag its right edge to resize or right-click for options.',
+ '音量與靜音即時生效。儲存 JSON 可保留專案，遊戲循環音樂可匯出無縫 WAV。':'Volume and mute work live. Save your project as JSON or export a loop-ready WAV.'
+});
+
+Object.assign(UI_EN,{'放棄文字修改':'Discard text changes','自動 · 涵蓋整軌':'Fit track','和弦伴奏':'Chords'});

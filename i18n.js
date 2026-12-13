@@ -4,6 +4,7 @@ let language='en';try{language=localStorage.getItem('loop-garden-language')==='z
 const textState=new WeakMap(),attributeState=new WeakMap(),entries=Object.entries(UI_EN).sort((a,b)=>b[0].length-a[0].length);
 const skip='script,style,textarea,[contenteditable="true"],[data-i18n-skip]';
 const patterns=[
+ [/^第 ([0-9]+) 輪 · (固定|變化中)$/,(m,n,mode)=>'Pass '+n+' · '+(mode==='固定'?'Fixed':'Evolving')],
  [/（(\d+) 個音符）/g,(m,n)=>` (${n} notes)`],
  [/^辨識結果約 ([\d.]+) 拍，超過 8 小節。請縮短錄音、降低 BPM，或勾選壓縮後重新分析$/,(m,n)=>`The transcription is about ${n} beats, over 8 bars. Shorten the recording, lower BPM, or enable Fit and analyze again.`],
  [/^版本 (\d+)(.*)$/,(m,n,tail)=>`Version ${n}${translate(tail)}`],
@@ -36,14 +37,14 @@ const patterns=[
  [/ @ ([\d.]+) 拍 \/ ([\d.]+) 拍/g,(m,a,b)=>` @ beat ${a} / ${b} beats`],
  [/ · ([\d.]+) 拍 \/ ([\d.]+) 拍/g,(m,a,b)=>` · beat ${a} / ${b} beats`]
 ];
-function translate(raw){const sourcePart=/^(.*) · (\d+) 音 → $/.exec(raw);if(sourcePart)return sourcePart[1]+' · '+sourcePart[2]+' notes → ';const trimmed=raw.trim();if(Object.hasOwn(UI_EN,trimmed))return raw.replace(trimmed,UI_EN[trimmed]);let value=raw;for(const [pattern,replacement]of patterns)value=value.replace(pattern,replacement);for(const [from,to]of entries)if(value.includes(from))value=value.split(from).join(to);return value}
+function translate(raw){if(!/[\u3400-\u9fff]/.test(raw))return raw;const sourcePart=/^(.*) · (\d+) 音 → $/.exec(raw);if(sourcePart)return sourcePart[1]+' · '+sourcePart[2]+' notes → ';const trimmed=raw.trim();if(Object.hasOwn(UI_EN,trimmed))return raw.replace(trimmed,UI_EN[trimmed]);let value=raw;for(const [pattern,replacement]of patterns)value=value.replace(pattern,replacement);for(const [from,to]of entries)if(value.includes(from))value=value.split(from).join(to);return value}
 window.uiTranslate=translate;
 window.uiSourceText=function sourceText(el){if(el.nodeType===3){const saved=textState.get(el);return saved&&saved.output===el.data?saved.source:el.data}return Array.from(el.childNodes).map(sourceText).join('')};
 function localizeText(node){if(!node.parentElement||node.parentElement.closest(skip))return;const saved=textState.get(node),source=saved&&saved.output===node.data?saved.source:node.data;if(node.parentElement.id==='musicImportFilename'&&source!=='尚未選檔')return;const output=language==='en'?translate(source):source;textState.set(node,{source,output});if(node.data!==output)node.data=output}
 const attributes=['title','placeholder','aria-label','label'];
 function localizeAttributes(el){if(el.closest(skip))return;let saved=attributeState.get(el);if(!saved){saved={};attributeState.set(el,saved)}for(const attr of attributes){if(!el.hasAttribute(attr))continue;const current=el.getAttribute(attr),old=saved[attr],source=old&&old.output===current?old.source:current,output=language==='en'?translate(source):source;saved[attr]={source,output};if(current!==output)el.setAttribute(attr,output)}}
 function localize(root){if(root.nodeType===3)return localizeText(root);if(root.nodeType!==1&&root.nodeType!==9)return;if(root.nodeType===1){if(root.closest(skip))return;localizeAttributes(root)}const walker=document.createTreeWalker(root,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT);while(walker.nextNode()){const node=walker.currentNode;if(node.nodeType===3)localizeText(node);else localizeAttributes(node)}}
-const control=document.createElement('label');control.className='language-control';control.dataset.i18nSkip='';control.innerHTML='<span>語言 / Language</span><select id="uiLanguage" aria-label="語言 / Language"><option value="zh-Hant">繁體中文</option><option value="en">English</option></select>';document.querySelector('header').append(control);
+const control=document.createElement('label');control.className='language-control';control.dataset.i18nSkip='';control.innerHTML='<select id="uiLanguage" aria-label="語言 / Language"><option value="zh-Hant">繁體中文</option><option value="en">English</option></select>';$('language').append(control);
 const defaultWish='保留主旋律，只改寫伴奏，讓它適合安靜的遊戲場景。';
 function setLanguage(value){language=value==='en'?'en':'zh-Hant';document.documentElement.lang=language;document.querySelector('#uiLanguage').value=language;try{localStorage.setItem('loop-garden-language',language)}catch{}const wish=$('wish');if([defaultWish,UI_EN[defaultWish]].includes(wish.value))wish.value=language==='en'?UI_EN[defaultWish]:defaultWish;localize(document.documentElement)}
 document.querySelector('#uiLanguage').onchange=e=>setLanguage(e.target.value);

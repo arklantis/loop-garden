@@ -4,6 +4,12 @@
   "private": true,
   "description": "A browser-based music sketchpad with humming input, editable arrangements and local audio export",
   "license": "MIT",
-  "scripts": { "start": "node server.cjs", "check": "node scripts/check.cjs" },
-  "engines": { "node": ">=18" }
+  "scripts": {
+    "start": "node server.cjs",
+    "check": "node scripts/check.cjs",
+    "test": "node --test scripts/music.test.cjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
 }

@@ -18,7 +18,7 @@ function composeMelody(add, input, cfg, mood, pool, rng) {
  const tonic = pitches[0];
  const pick = values => values[Math.floor(rng()*values.length)];
  const direction = rng()<.5 ? -1 : 1;
- const anchor = Math.min(pitches.length-1, 2);
+ const anchor = Math.min(pitches.length-1, direction<0 ? 2 : (pitches.length>4?1:0));
  const degree = n => Math.max(0,Math.min(pitches.length-1,n));
  const motif = [anchor,degree(anchor+direction),degree(anchor+2*direction),degree(anchor-direction)];
  const lengthPattern = Array.from({length:4},() => Math.min(2,pick(cfg.durations)));
@@ -54,9 +54,10 @@ function scoreHarmonies(notes, from, to, candidates) {
    if (overlap <= 0) continue;
    const pitch = note.pitch % 12;
    const strongBeat = note.start >= from && Math.abs(note.start - Math.round(note.start)) < .06;
-   const weight = Math.min(2.5, overlap) * (strongBeat ? 1.35 : 1);
+   const downbeat=Math.abs(note.start-from)<.04;
+   const weight = Math.min(2.5, overlap) * (downbeat ? 1.70 : strongBeat ? 1.23 : 1);
    if (candidate.chord.includes(pitch)) {
-    fit += weight * (pitch === candidate.root ? 1.18 : 1);
+    fit += weight * (pitch === candidate.root ? 1.09 : 1);
    } else {
     const rub = candidate.chord.some(tone => [1,11].includes((pitch - tone + 12) % 12));
     fit -= weight * (rub ? .7 : .35);
@@ -66,14 +67,14 @@ function scoreHarmonies(notes, from, to, candidates) {
  });
 }
 
-function barHarmony(notes, start, tonal, pent, cfg, degree, rng, alteredNotes) {
+function barHarmony(notes, start, tonal, pent, cfg, degree, rng, alteredNotes, functional) {
  const makeSlot = (from,to,candidates) => ({from,to,choices:scoreHarmonies(notes,start+from,start+to,candidates)});
  const best = ({choices}) => choices.reduce((a,b) => a.score >= b.score ? a : b);
  const candidates = tonal.map((root, d) => {
   let chord = [root, tonal[(d+2) % tonal.length], tonal[(d+4) % tonal.length]];
   if (cfg.chords === 'jazz') chord.push(tonal[(d+6) % tonal.length]);
   if (cfg.chords === 'pentatonic') chord = [root, ...pent.filter(p => p !== root && tonal.includes(p)).slice(0,2)];
-  return {root, degree:d, chord:[...new Set(chord)], preference:(d === degree ? .14 : 0)+rng()*.13};
+  return {root, degree:d, chord:[...new Set(chord)], preference:(d === degree ? .20 : 0)+rng()*.28};
  });
  // A sustained accidental in an authored melody can imply a borrowed chord.
  // Keep its root and fifth and change the third, rather than changing the key.
@@ -85,6 +86,31 @@ function barHarmony(notes, start, tonal, pent, cfg, degree, rng, alteredNotes) {
   const altThird = (root+(size === 3 ? 4 : 3))%12;
   if (alteredNotes.has(altThird)) {
    candidates.push({...candidate,chord:[root,altThird,fifth,...extensions],preference:-.16});
+  }
+ }
+ // A repeated motif can sit over several harmonies. Permit diatonic
+ // sevenths and suspended chords only where a melody note actually
+ // supplies the colour. This keeps the opening clear and allows a
+ // different bass movement on the answer without reharmonizing at random.
+ if(functional && notes.length && cfg.chords!=='jazz'){
+  const heard=new Set(notes.map(n=>n.pitch%12));
+  for(let d=0;d<tonal.length;d++){
+   const base=candidates[d];
+   const seventh=tonal[(d+6)%7], fourth=tonal[(d+3)%7];
+   if(heard.has(seventh)&&d!==6)candidates.push({
+    ...base,chord:[...base.chord,seventh],preference:base.preference-(start===0?.67:.24)
+   });
+   if(heard.has(fourth)&&(fourth-base.root+12)%12===5&&d!==6){
+    candidates.push({...base,chord:[base.root,fourth,base.chord[2]],preference:base.preference-.25});
+   }
+  }
+ }
+ if(functional && alteredNotes.size) {
+  for(const root of alteredNotes) {
+   if(!notes.some(n=>n.pitch%12===root))continue;
+   for(const third of [3,4]){
+    candidates.push({root,degree:-1,chord:[root,(root+third)%12,(root+7)%12],preference:-.24});
+   }
   }
  }
  const whole = makeSlot(0,4,candidates);
@@ -100,7 +126,7 @@ function barHarmony(notes, start, tonal, pent, cfg, degree, rng, alteredNotes) {
 }
 
 function harmonicTransition(previous, next, functional, phraseEnd) {
- if (previous.root === next.root) return phraseEnd ? -.20 : .01;
+ if (previous.root === next.root) return phraseEnd ? -.75 : -.98;
  const shared = previous.chord.filter(p => next.chord.includes(p)).length;
  let score = shared*.045;
  if (!functional) return score;
@@ -139,7 +165,7 @@ function phraseHarmony(barPlans, functional, loop) {
    paths = slot.choices.map(choice => {
     let best;
     for (const previous of paths) {
-     const carry = hasMelody && slot.empty && previous.choice.root === choice.root ? .42 : 0;
+     const carry = hasMelody && slot.empty && previous.choice.root === choice.root ? -.34 : 0;
      const score = previous.score+choice.score+carry+harmonicTransition(previous.choice,choice,functional,newPhrase);
      if (!best || score > best.score) best = {choice,score,previous};
     }
@@ -179,7 +205,13 @@ function melodyRest(notes, from, to) {
 
 function addChords(add, cfg, sections, melody, starts, start, bar, bars, rng) {
  for (const {pitches, from, to} of sections) {
-  const play = (pitch, t, duration, velocity) => add(1,pitch,start+t,Math.min(to-t,duration),velocity);
+  const play = (pitch, t, duration, velocity) => {
+   const chordHit = !['arpeggio','pentatonic'].includes(cfg.chords);
+   const string = pitches.indexOf(pitch);
+   const order = t%1 ? pitches.length-1-string : string;
+   const offset = chordHit && add.strum ? Math.max(0,order)*.032 : 0;
+   add(1,pitch,start+t+offset,Math.min(to-t-offset,duration),velocity);
+  };
   const rest = melodyRest(melody,start+from,start+to);
   const answer = rest ? {from:rest.from-start+.25,to:rest.to-start-.14} : null;
   if (cfg.chords === 'pad' || cfg.chords === 'swell') {
@@ -197,8 +229,9 @@ function addChords(add, cfg, sections, melody, starts, start, bar, bars, rng) {
     play(pitch,from+t,.64,.72);
    }
   } else {
+   const variation=rng();
    const rhythm = cfg.chords === 'offbeat' ? [.5,1.5,2.5,3.5] :
-    cfg.chords === 'jazz' ? [0,1+2/3,2.5,3+2/3] : [0,1.5,2,3.5];
+    cfg.chords === 'jazz' ? [0,1+2/3,2.5,3+2/3] : variation<.34?[0,1,2.5,3]:variation<.67?[0,.75,2,3]:[0,1.5,2,3.5];
    const hits = rhythm.filter(t => t >= from && t < to);
    if (from > 0 && !hits.includes(from)) hits.unshift(from);
    if (pickup !== undefined && !hits.some(t => Math.abs(t-pickup) < .25)) hits.push(pickup);
@@ -246,10 +279,11 @@ function addBass(add, cfg, sections, following, tonal, start) {
   }
  }
 }
-function generateGenre(input,rng=Math.random){const cfg=genreDefinitions[input.genre]||genreDefinitions.pop,mood=moodDefinitions[input.mood]||moodDefinitions.calm,total=input.bars*4,output=structuredClone(input.tracks),tonal=input.scale==='custom'?[...input.selected].sort((a,b)=>a-b):(input.scale==='minor'?[0,2,3,5,7,8,10]:[0,2,4,5,7,9,11]).map(n=>(n+input.key)%12),pent=(input.scale==='minor'?[0,3,5,7,10]:[0,2,4,7,9]).map(n=>(n+input.key)%12);
+function generateGenre(input,rng=Math.random,chart=[]){const cfg=genreDefinitions[input.genre]||genreDefinitions.pop,mood=moodDefinitions[input.mood]||moodDefinitions.calm,total=input.bars*4,output=structuredClone(input.tracks),tonal=input.scale==='custom'?[...input.selected].sort((a,b)=>a-b):(input.scale==='minor'?[0,2,3,5,7,8,10]:[0,2,4,5,7,9,11]).map(n=>(n+input.key)%12),pent=(input.scale==='minor'?[0,3,5,7,10]:[0,2,4,7,9]).map(n=>(n+input.key)%12);
  let pool=[...input.selected];if(input.rule==='core'&&input.scale!=='custom')pool.push(...input.selected,...tonal);if(input.genre==='pentatonic'){let subset=pool.filter(p=>pent.includes(p));if(subset.length)pool=subset}
  const free=i=>canGenerateTrack(input,i),add=(i,pitch,start,duration,velocity=1)=>{if(total-start<.00001||duration<.00001)return;output[i].notes.push({pitch,start:+start.toFixed(6),duration:+Math.min(duration,total-start).toFixed(6),velocity:Math.min(1,Math.max(.12,mood.velocity*velocity))})};
  output.forEach((track,i)=>{if(free(i)){track.notes=[];delete track.rowAccidentals;if(!input.keepInstruments)track.instrument=cfg.palette[i]}});
+ add.strum=output[1].instrument==='guitar-acoustic';
  if (free(0)) composeMelody(add,input,cfg,mood,pool,rng);
  const orderedMelody = output[0].notes.slice().sort((a,b) => a.start-b.start);
  const alteredNotes = new Set();
@@ -264,10 +298,14 @@ function generateGenre(input,rng=Math.random){const cfg=genreDefinitions[input.g
   const melody = orderedMelody.filter(n => n.start < start+4 && n.start+n.duration > start);
   const attacks = [...new Set(melody.filter(n => n.start >= start).map(n => n.start-start))];
   const degree = cfg.progression[bar % cfg.progression.length] % tonal.length;
-  return {start,melody,attacks,sections:barHarmony(melody,start,tonal,pent,cfg,degree,rng,alteredNotes)};
+  return {start,melody,attacks,sections:barHarmony(melody,start,tonal,pent,cfg,degree,rng,alteredNotes,input.scale!=='custom' && cfg.chords!=='pentatonic')};
  });
- phraseHarmony(plans,input.scale !== 'custom' && cfg.chords !== 'pentatonic',input.loop);
+ if (input.harmonyChart?.length===plans.length && !free(1)) {
+  // Locked or individually edited chords guide the bass regeneration.
+  plans.forEach((plan,i)=>{plan.sections=structuredClone(input.harmonyChart[i])});
+ }else phraseHarmony(plans,input.scale !== 'custom' && cfg.chords !== 'pentatonic',input.loop);
  for (const [bar,{start,melody,attacks,sections}] of plans.entries()) {
+  chart.push(sections.map(({root,chord,from,to,pitches})=>({root,chord,from,to,pitches})));
   if (free(1)) addChords(add,cfg,sections,melody,attacks,start,bar,input.bars,rng);
   if (free(2)) {
    const nextPlan = plans[bar+1] ?? (input.loop ? plans[0] : null);
@@ -321,6 +359,65 @@ function generateGenre(input,rng=Math.random){const cfg=genreDefinitions[input.g
    }
   }
  }
+ // Phrase accents vary by meter. Only affect generated parts.
+ for (const [index,track] of output.entries()) {
+  if(!free(index)||track.instrument==='drums')continue;
+  const sustained=/^(violin|viola|cello|flute|erhu|oboe|horn|dizi|vowel)/.test(track.instrument)&&!track.instrument.includes('pizz');
+  const variant=rng();
+  for (const n of track.notes) {
+   const onBeat=Math.abs(n.start%1)<.001;
+   const phrasing=.90+.09*Math.sin(Math.PI*(n.start%8)/8);
+   n.velocity=+(Math.min(1,n.velocity*phrasing*(onBeat?1.07:.96)*(.95+rng()*.10))).toFixed(4);
+   if(index===0&&sustained)n.touch=n.start%4>=3.5?'tenuto':'legato';
+   else if(n.start%4===0&&index!==1)n.touch='accent';
+   else if(index===1&&['pulse','offbeat'].includes(cfg.chords)&&!onBeat&&variant<.55)n.touch='staccato';
+   if(index===2&&sustained&&n.duration<.6&&['violin-solo','violin-section','cello-section'].includes(track.instrument))n.articulation='pizzicato';
+  }
+ }
  return output;
 }
-if(typeof module!=='undefined')module.exports={genreDefinitions,moodDefinitions,generateGenre};
+
+
+function triadName(section) {
+ const root=section.root, ints=section.chord.map(p=>(p-root+12)%12);
+ if(ints.length===1)return ['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'][root];
+ const third=ints.includes(3)?'m':ints.includes(4)?'':ints.includes(5)?'sus4':ints.includes(2)?'sus2':'5';
+ return ['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'][root]+
+   (ints.includes(6)&&third==='m'?'dim':third)+(ints.includes(11)?'maj7':ints.includes(10)?'7':'');
+}
+
+// The selected bar is the editing boundary. A correction never re-rolls other
+// bars, manually placed notes elsewhere, drums, or the leading melody.
+function resolveSection(options, start, end, previous, melody) {
+ const pitches=voiceChord(options.chord,previous,Math.max(49,Math.min(77,...melody.map(n=>n.pitch))-3));
+ return {...options,from:start,to:end,pitches};
+}
+function writeHarmony(input,barIndex,section,following,tonal) {
+ const cfg=genreDefinitions[input.genre], start=barIndex*4;
+ const melody=input.tracks[0].notes.filter(n=>n.start<start+4 && n.start+n.duration>start).sort((a,b)=>a.start-b.start);
+ const attacks=melody.filter(n=>n.start>=start).map(n=>n.start-start);
+ const begin=start+section.from,end=start+section.to;
+ const result=structuredClone(input.tracks);
+ for(const index of [1,2]) {
+  const track=result[index];
+  if(track.locked)continue;
+  track.notes=track.notes.filter(n=>n.start<begin||n.start>=end).map(n=>
+   n.start<begin && n.start+n.duration>begin ? {...n,duration:begin-n.start}:n);
+ }
+ const add=(i,pitch,t,d,v)=>{
+  if(result[i].locked||t>=end||d<=0)return;
+  result[i].notes.push({pitch,start:t,duration:Math.min(end-t,d),velocity:Math.min(1,v*moodDefinitions[input.mood].velocity)});
+ };
+ add.strum=result[1].instrument==='guitar-acoustic';
+ addChords(add,cfg,[section],melody,attacks,start,barIndex,input.bars,()=>.5);
+ addBass(add,cfg,[section],following,tonal,start);
+ for(const i of [1,2]){
+  if(result[i].locked)continue;
+  const notes=result[i].notes;
+  const changed=notes.filter(n=>n.start>=begin&&n.start<end).sort((a,b)=>a.start-b.start);
+  result[i].notes=[...notes.filter(n=>n.start<begin),...changed,...notes.filter(n=>n.start>=end)];
+ }
+ return result;
+}
+
+if(typeof module!=='undefined')module.exports={genreDefinitions,moodDefinitions,generateGenre,writeHarmony,resolveSection,triadName};

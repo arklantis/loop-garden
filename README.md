@@ -14,9 +14,17 @@ cd loop-garden
 npm start
 ```
 
-Open http://127.0.0.1:8766/ . No dependency installation, API key or account is required. Click Play to enable browser audio. The local server must stay running while you use the app.
+Open http://127.0.0.1:8766/ . No dependency installation, API key or account is required. Click a piano key or Try example to start. The local server must stay running while you use the app.
 
 This is a static browser app. You can also serve these files from a remote static host; microphone access requires HTTPS (localhost is allowed for development). The included server deliberately listens only on localhost and is a development helper, not a public hosting server. Publishing this repository alone does not publish a playable website.
+
+## Make a loop
+
+1. **Keyboard** opens with a blank score. Click the piano or type A S D F G H J for C through B. W E T Y U play black keys. Z and X move the octave. Use Rest or change the step length. To fix a note, select its chip and play its replacement. Live recording keeps your performed timing and simultaneous notes.
+2. Choose a style, mood, tempo and 2, 4 or 8 bars. **Generate loop** keeps your phrase, adds harmony, bass and drums, and starts playback. Whole bars repeat by default, including rests at the end of the phrase. Clear Repeat phrase to arrange around the original notes once. **Scale** is a separate mode for composing a new melody from allowed pitches.
+3. **Variation** changes the seed. Lock the tracks you want to keep. Use the chord menus above the timeline to change just one section and its unlocked bass. Click any lane to edit individual notes, regenerate that part, or audition it alone. Mute and volume affect the running mix. Undo and redo retain up to 50 changes during the session.
+4. In the editor select a note or set the beat range for velocity, accents and phrasing. Guitar strums stagger attacks, and supported strings can switch between recorded arco and pizzicato samples. Legato, tenuto, staccato and swells use timing and gain on the existing Web Audio sounds. This browser app does not host native VST plug-ins.
+5. **Export → WAV · Seamless loop** renders one cycle and wraps effect tails into its beginning. Other audio exports retain a three-second tail. **Project → Save project JSON** preserves the editable score and mix. Use the same project menu to reopen it.
 
 ## What you can do
 
@@ -45,7 +53,7 @@ This is a static browser app. You can also serve these files from a remote stati
 - Fixed four tracks, 4/4 meter, 2/4/8 bars and 50–180 BPM. This is a short-phrase tool, not a complete DAW.
 - MIDI tempo changes, SMPTE timing and type 2 files are unsupported. Compressed MXL and MusicXML repeats/layout are unsupported. Score imports are limited to 5 MB.
 - MIDI/MusicXML do not preserve the app's sample sound or full effects. Keep JSON for the most faithful editable project.
-- WAV/MP3 exports include a three-second effect tail; seamless loop export is not implemented.
+- Loop WAV targets a whole number of frames at 44.1 kHz. It wraps up to eight seconds of release and effect tails. MP3 and normal WAV include a three-second tail.
 - Sparse samples are transposed across notes. Chinese instruments and vowels are approximations, not authentic recordings or a real choir.
 - No Mercury command interpreter is included.
 
@@ -55,7 +63,7 @@ Recording, transcription, imported files, synthesis and encoding run in your bro
 
 ## Development
 
-Plain HTML, CSS and JavaScript; no build step. Run `npm run check` for JavaScript syntax checks. This is not a comprehensive automated audio or browser test suite. Test changes in a browser, including playback, both languages and a project save/open round trip.
+Plain HTML, CSS and JavaScript; no build step. Run `npm run check` for JavaScript syntax checks and `npm test` for arrangement, chord-editing, track-lock and articulation tests. Test changes in a browser, including playback, both languages and a project save/open round trip.
 
 Start with `app.js` (project/audio engine), `piano-roll.js` (editing), `hum.js` and `pitch-worker.js` (transcription), `importers.js` / `exporters.js` (interchange), and `i18n.js` / `i18n-en.js` (language presentation). Original UI source strings are Traditional Chinese; the English presentation layer also translates dynamically generated controls.
 
