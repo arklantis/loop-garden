@@ -47,23 +47,32 @@ function drawKeys() {
 function generationSettings(){return {melodyMode,genre:$('genre').value,mood:$('mood').value,keepInstruments:$('keepInstruments').checked,bars:+$('bars').value,key:+$('key').value,scale:$('scale').value,selected:[...selected],rule:$('rule').value,mode:$('mode').value,density:+$('density').value,rests:+$('rests').value,loop:$('loop').checked,tracks}}
 function genreInfo(){const genre=genreDefinitions[$('genre').value];$('genreInfo').textContent=genre.name+'：生成時改變音符長短、和弦奏法、低音與鼓點。情緒不會自動更換 Key 或大小調。'+($('genre').value==='pentatonic'?'五聲方向優先使用選音中的五聲音；若完全沒有交集，保留你的選音。':'')}
 Object.entries(genreDefinitions).forEach(([id,cfg])=>$('genre').add(new Option(cfg.name,id)));$('genre').value='pop';Object.entries(moodDefinitions).forEach(([id,cfg])=>$('mood').add(new Option(cfg.name,id)));$('genre').onchange=genreInfo;genreInfo();
-function generate({listen=true,only=-1,alternate=false}={}) {
+function randomSeed(previous){
+ const seed=crypto.getRandomValues(new Uint32Array(1))[0]||1;
+ return seed===previous?seed%4294967295+1:seed;
+}
+function generate({listen=true,only=-1,backing=false}={}) {
  if(!commitText())return;
  if(keyboardRecording)return status('請先結束錄製並採用旋律。');
  const input={...generationSettings(),harmonyChart};
- if(only>=0) {
-  const extend=only===0&&input.mode!=='auto'&&melodyMode==='develop'&&tracks[0].notes.length;
-  input.mode=only===0&&!extend?'auto':'manual';
+ if(backing){
+  // Use the take actually playing, not the phrase before it was re-timed.
+  input.mode='manual';
+  input.tracks=tracks.map((t,i)=>i===0?{...t,locked:true}:t);
+ }else if(only>=0) {
+  const usePhrase=input.mode!=='auto'&&melodyMode!=='preserve'&&tracks[0].notes.length;
+  input.mode=only===0&&!usePhrase?'auto':'manual';
   input.tracks=tracks.map((t,i)=>({...t,locked:t.locked||i!==only}));
  }
  const manual=input.mode!=='auto';
  const develop=manual&&melodyMode==='develop'&&!input.tracks[0].locked;
- const editable=tracks.map((_,i)=>i).filter(i=>canGenerateTrack(input,i)||i===0&&develop);
+ const retime=manual&&melodyMode==='rhythm'&&!input.tracks[0].locked;
+ const editable=tracks.map((_,i)=>i).filter(i=>canGenerateTrack(input,i)||i===0&&(develop||retime));
  if(!editable.length)return status('沒有可生成的軌道，請先解鎖要生成的聲部。');
  if(manual&&!tracks[0].notes.length&&only<0)return status('先彈幾個音，或切到「音階」自動作曲。');
  let phrase=stepPhrase;
- if(!manual)phrase=null;
- if(manual&&only<=0&&!tracks[0].locked&&(phrase||develop)){
+ if(!manual&&!input.tracks[0].locked)phrase=null;
+ if(manual&&only<=0&&!input.tracks[0].locked&&(phrase||develop||retime)){
   phrase=phrase||sourcePhrase();
   const unit=Math.ceil(phrase.end/4)*4;
   if(develop&&unit>=beats())return status('原句已佔滿小節，請增加長度或縮短原句。');
@@ -71,14 +80,15 @@ function generate({listen=true,only=-1,alternate=false}={}) {
   const notes=!develop&&$('repeatPhrase').checked?repeatMotif(phrase.notes,unit,beats()):structuredClone(phrase.notes);
   input.tracks=input.tracks.map((t,i)=>i===0?{...t,notes}:t);
  }
- if(alternate)$('seed').value=crypto.getRandomValues(new Uint32Array(1))[0]||1;
- const seed=+$('seed').value;
- if(!Number.isInteger(seed)||seed<1||seed>4294967295)return status('請輸入有效的隨機種子');
- const list=arrangeTakes(input,seededRandom(seed));
+ const fresh=listen&&!$('fixedSeed').checked;
+ const prior=+$('seed').value;
+ if(!fresh&&(!Number.isInteger(prior)||prior<1||prior>4294967295))return status('請輸入有效的隨機種子');
+ const {seed,list}=pickArrangement(input,tracks,prior,seededRandom,fresh?randomSeed:null);
  const result=list[0];
- const next=only<0?result.tracks:tracks.map((t,i)=>i===only?result.tracks[i]:t);
- try{validate({...project(),tracks:next})}catch(err){return status(err.message)}
+ const next=tracks.map((t,i)=>(backing&&i===0)||(only>=0&&i!==only)?t:result.tracks[i]);
+ try{validate({...project(),seed,tracks:next})}catch(err){return status(err.message)}
  stop();
+ $('seed').value=seed;
  tracks=structuredClone(next);
  if(editable.includes(1))harmonyChart=structuredClone(result.chart);
  if(only<=0)stepPhrase=phrase;
@@ -295,13 +305,17 @@ $('bpm').onchange=()=>{
 $('bars').onchange=()=>{
  stop();
  clearTakes();
- if(stepPhrase&&stepPhrase.end<=beats()&&!tracks[0].locked&&melodyMode!=='develop'){
+ if(stepPhrase&&stepPhrase.end<=beats()&&!tracks[0].locked&&melodyMode==='preserve'){
   const unit=Math.ceil(stepPhrase.end/4)*4;
   tracks[0].notes=$('repeatPhrase').checked?repeatMotif(stepPhrase.notes,unit,beats()):structuredClone(stepPhrase.notes);
   sourceHash=snapshot(tracks[0]);
  }
  if(harmonyChart.length!==+$('bars').value)harmonyChart=[];
- tracks.forEach(t=>t.notes=t.notes.filter(n=>n.start<beats()).map(n=>({...n,duration:Math.min(n.duration,beats()-n.start)})));render()};
+ tracks.forEach(t=>t.notes=t.notes.filter(n=>n.start<beats()).map(n=>({...n,duration:Math.min(n.duration,beats()-n.start)})));
+ if(stepPhrase&&stepPhrase.end<=beats())sourceHash=snapshot(tracks[0]);
+ else stepPhrase=null;
+ render();
+};
 // Keep transpositions of the editable keyboard phrase and displayed chords
 // in sync with the full score.
 function transposeStudio(mapPitch){
@@ -313,7 +327,10 @@ function transposeStudio(mapPitch){
    delete n.rowBase;
   }
  }
- if(stepPhrase)stepPhrase.notes=structuredClone(tracks[0].notes.slice(0,stepPhrase.notes.length));
+ if(stepPhrase&&tracks[0].instrument!=='drums')for(const n of stepPhrase.notes){
+  n.pitch=mapPitch(n.pitch);
+  delete n.rowBase;
+ }
  const tone=n=>mapPitch(n+60)%12;
  for(const bar of harmonyChart)for(const slot of bar){
   slot.pitches=slot.pitches.map(mapPitch);

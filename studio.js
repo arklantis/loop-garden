@@ -1,10 +1,15 @@
 // Studio state is optional in v1 JSON. The four tracks remain independently playable.
 let harmonyChart=[], stepPhrase=null, sourceHash='', chordHash='', replacing=-1;
-let melodyMode='preserve',takeBank=null;
+let melodyMode='rhythm',takeBank=null;
 function updateArrangeControls(){
  const auto=$('mode').value==='auto';
- $('melodyModes').hidden=auto;
- $('scaleMode').hidden=!auto;
+ const locked=tracks[0].locked;
+ $('melodyModes').hidden=auto||locked;
+ $('alternate').disabled=!tracks[0].notes.length||tracks.slice(1).every(t=>t.locked);
+ const generated=tracks.slice(1).some(t=>t.notes.length)||takeBank;
+ $('generateLabel').textContent=$('fixedSeed').checked?'固定種子生成':generated?'重新生成':'生成 Loop';
+ $('scaleMode').hidden=!auto&&!locked;
+ $('scaleMode').textContent=locked?'主旋律已鎖定，解鎖後可重編節奏。':'依選音自動作曲';
  $('repeatPhrase').parentElement.hidden=auto||melodyMode==='develop';
  for(const button of document.querySelectorAll('[data-arrange]')){
   button.setAttribute('aria-pressed',String(button.dataset.arrange===melodyMode));
@@ -58,12 +63,13 @@ function rememberSources(){
  chordHash=harmonyNotes(tracks[1]);
 }
 function studioData(){
- return {harmonyChart,stepPhrase,melodyMode,balanceSamples:$('balanceSamples').checked,repeatPhrase:$('repeatPhrase').checked};
+ return {harmonyChart,stepPhrase,melodyMode,fixedSeed:$('fixedSeed').checked,balanceSamples:$('balanceSamples').checked,repeatPhrase:$('repeatPhrase').checked};
 }
 function restoreStudio(p){
  clearTakes();
  $('balanceSamples').checked=p.balanceSamples===true;
- melodyMode=p.melodyMode==='develop'?'develop':'preserve';
+ $('fixedSeed').checked=p.fixedSeed===true;
+ melodyMode=['develop','rhythm'].includes(p.melodyMode)?p.melodyMode:'preserve';
  const validTones=tones=>Array.isArray(tones)&&tones.length>0&&tones.length<=12&&tones.every(n=>Number.isInteger(n)&&n>=0&&n<=11);
  const validChart=Array.isArray(p.harmonyChart)&&p.harmonyChart.length===p.bars&&
   p.harmonyChart.every(bar=>Array.isArray(bar)&&bar.length>0&&bar.length<=2&&bar.every(s=>
@@ -71,9 +77,17 @@ function restoreStudio(p){
    Array.isArray(s.pitches)&&s.pitches.length>0&&s.pitches.every(x=>Number.isInteger(x)&&x>=24&&x<=108)));
  harmonyChart=validChart?p.harmonyChart:[];
  const phrase=p.stepPhrase;
- stepPhrase=phrase&&Number.isFinite(phrase.end)&&phrase.end>=.25&&phrase.end<=beats()&&
-  Array.isArray(phrase.notes)&&phrase.notes.length<=3000&&phrase.notes.every((n,i)=>n&&
-    n.start+n.duration<=phrase.end+.00001&&JSON.stringify(n)===JSON.stringify(p.tracks[0].notes[i])) ? phrase:null;
+ // Re-timing changes starts, lengths and dynamics. Validate the independent
+ // keyboard source as a score, then match pitches rather than those timings.
+ stepPhrase=null;
+ if(phrase&&Number.isFinite(phrase.end)&&phrase.end>=.25&&phrase.end<=beats()&&
+    Array.isArray(phrase.notes)&&phrase.notes.length<=p.tracks[0].notes.length&&
+    phrase.notes.every((n,i)=>n&&n.pitch===p.tracks[0].notes[i].pitch&&n.start+n.duration<=phrase.end+.00001)){
+  try{
+   validate({...p,tracks:[{...p.tracks[0],notes:phrase.notes},...p.tracks.slice(1)]});
+   stepPhrase=phrase;
+  }catch{ /* Keep the valid score when optional source metadata is corrupt. */ }
+ }
  $('repeatPhrase').checked=p.repeatPhrase!==false;
  replacing=-1;
  rememberSources();
@@ -133,7 +147,7 @@ function storePhrase(phrase){
  rememberSources();
  $('editTrack').value='0';
  render();
- status(tracks.slice(1).some(t=>t.notes.length)?'旋律已修改，按「生成 Loop」重新配樂。':'按琴鍵輸入旋律，再按「生成 Loop」。');
+ status(tracks.slice(1).some(t=>t.notes.length)?'旋律已修改，按「重新生成」重新配樂。':'按琴鍵輸入旋律，再按「生成 Loop」。');
  $('phrase').scrollLeft=$('phrase').scrollWidth;
 }
 function appendStep(pitch){
@@ -287,6 +301,7 @@ function trackRow(t,i){
   lock.setAttribute('aria-pressed',String(!!t.locked));
   updateMix();
   renderPhrase();
+  updateArrangeControls();
   recordState();
  },t.locked);
  lock.innerHTML=glyph(t.locked?'lock':'unlock');

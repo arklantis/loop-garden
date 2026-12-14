@@ -21,7 +21,9 @@ function composeMelody(add, input, cfg, mood, pool, rng) {
  const direction = rng()<.5 ? -1 : 1;
  const anchor = Math.min(pitches.length-1, direction<0 ? 2 : (pitches.length>4?1:0));
  const degree = n => Math.max(0,Math.min(pitches.length-1,n));
- const motif = [anchor,degree(anchor+direction),degree(anchor+2*direction),degree(anchor-direction)];
+ const motif = pick([
+  [0,1,2,-1],[0,2,1,2],[0,1,0,2],[0,0,2,1],[0,2,3,1],[0,1,3,2]
+ ]).map(step=>degree(anchor+step*direction));
  const lengthPattern = Array.from({length:4},() => Math.min(2,pick(cfg.durations)));
  const density = Math.max(.25,Math.min(1,input.density/100+.25));
  const rest = Math.max(0,Math.min(.66,input.rests/100+cfg.rest+mood.rest));
@@ -214,7 +216,7 @@ function melodyRest(notes, from, to) {
 }
 
 function addChords(add,cfg,sections,melody,attacks,start,part,rng) {
- const {energy,variant,breath,bar,peak}=part;
+ const {energy,variant,breath,bar,peak,groove=0}=part;
  const arpeggio=['arpeggio','pentatonic'].includes(cfg.chords);
  const pad=['pad','swell'].includes(cfg.chords);
  const melodicRest=melodyRest(melody,start,start+4);
@@ -246,7 +248,7 @@ function addChords(add,cfg,sections,melody,attacks,start,part,rng) {
     pentatonic:[0,.5,1.5,2.5,3.5],
     offbeat:[.5,1.5,2.5,3.5],
     jazz:[0,1+2/3,2.5,3+2/3],
-    pulse:[[0,1.5,2,3.5],[0,.75,2,3],[0,1,2.5,3]][(variant+(bar%4===2?1:0))%3]
+    pulse:[[0,.5,2,3],[0,1.5,2,3],[0,1,2.5,3],[0,1,2,3.5]][groove]
    };
    const offsets=patterns[cfg.chords].filter(t=>t>=from && t<end-.25);
    if(from>0&&!offsets.includes(from))offsets.unshift(from);
@@ -254,7 +256,7 @@ function addChords(add,cfg,sections,melody,attacks,start,part,rng) {
    const pickup=attacks.find(t=>t>from+.35&&t<end-.3&&Math.abs(t-Math.round(t))>.2);
    if(!arpeggio&&pickup!==undefined&&energy>.58&&!offsets.some(t=>Math.abs(t-pickup)<.35))offsets.push(pickup);
    const orders=[[0,2,1,2,0,1,2,1],[0,1,2,1,2,1,0,1],[2,1,0,1,2,0,1,2]];
-   const order=orders[(variant+bar%2+(peak?1:0))%3];
+   const order=orders[(groove+variant+bar%2+(peak?1:0))%3];
    for(const [i,t] of offsets.sort((a,b)=>a-b).entries()){
     if(answer && t>=answerStart-.25 && t<answerEnd)continue;
     const coincides=attacks.some(x=>Math.abs(x-t)<.09);
@@ -293,6 +295,10 @@ function addBass(add,cfg,sections,following,tonal,start,part){
   const rhythm=cfg.bass.filter(t=>t>section.from&&t<end-.1 &&
    (energy>.7||energy>.35&&t%1===0||energy>.21&&t===2));
   const steps=new Set([section.from,...rhythm]);
+  if(part.upbeat!==undefined && part.upbeat>section.from && part.upbeat<end-.15 && energy>.46 && !['pad','swell'].includes(cfg.chords)){
+   if(energy<.8)for(const t of steps)if(t!==section.from&&t%1!==0)steps.delete(t);
+   steps.add(part.upbeat);
+  }
   if(energy>.72 && peak && section.from===0 && !['pad','swell','jazz'].includes(cfg.chords))steps.add(variant%2?.75:1.5);
   if(walk&&energy>.42&&(part.cadence||part.bar%2||variant%2||peak))steps.add(approach);
   const order=[...steps].filter(t=>t<end-.08).sort((a,b)=>a-b);
@@ -353,7 +359,7 @@ function addRhythm(add,cfg,attacks,melody,start,part,rng){
    }
   }
   if(pickup!==undefined&&energy>.32)hit(36,pickup,.51,.17);
-  else if(!cadence&&energy>.54&&(peak||bar%2))hit(36,variant%2?1.5:2.5,.49,.2);
+  else if(!cadence&&energy>.46&&(peak||bar%2||energy>.65))hit(36,part.upbeat,.49,.2);
   if(cadence&&energy>.52)hit(38,variant%2?2.75:3.25,cfg.drums==='soft'?.24:.41);
  }
  for(const [p,t,v,d] of hits.values())add(3,p,start+t,Math.min(d,4-part.breath-t),v);
@@ -392,6 +398,11 @@ function createTake(input,rng,variant){
   const span=Math.ceil(Math.max(input.phraseEnd||0,...output[0].notes.map(n=>n.start+n.duration))/4)*4;
   output[0].notes=arranger.develop(input,output[0].notes,span,pool,cfg,mood,variant,rng);
  }
+ // Choose the timing before fitting harmonies or writing the backing.
+ if(!output[0].locked){
+  if(free(0)||input.melodyMode==='rhythm')arranger.rephrase(input,output[0].notes,cfg,variant,rng);
+  else if(input.melodyMode==='develop')arranger.rephrase(input,output[0].notes,cfg,variant,rng,authored);
+ }
  const orderedMelody=output[0].notes.slice().sort((a,b)=>a.start-b.start);
  const alteredNotes=new Set();
  if(!free(0)&&functional){
@@ -408,7 +419,11 @@ function createTake(input,rng,variant){
   plans.forEach((p,i)=>{p.sections=structuredClone(input.harmonyChart[i])});
  }else phraseHarmony(plans,functional,input.loop);
  const chart=[];
+ const groove=Math.floor(rng()*4);
  for(const [bar,{start,melody,attacks,sections,part}] of plans.entries()){
+  // A shared upbeat ties the bass, kick and comping together across a take.
+  part.groove=(groove+(bar%4===2?1:0))%4;
+  part.upbeat=cfg.drums==='swing'?[2/3,1+2/3,2+2/3,3+2/3][part.groove]:[.5,1.5,2.5,3.5][part.groove];
   chart.push(sections.map(({root,chord,from,to,pitches})=>({root,chord,from,to,pitches})));
   const next=plans[bar+1]??(input.loop?plans[0]:null);
   if(free(1))addChords(add,cfg,sections,melody,attacks,start,part,rng);
@@ -439,6 +454,11 @@ function createTake(input,rng,variant){
  return {tracks:output,chart,score:arranger.quality(input,output,chart)};
 }
 
+function openingRhythm(track,from=0){
+ const notes=track.notes.filter(n=>n.start>=from);
+ const bar=Math.floor((notes[0]?.start??0)/4);
+ return notes.filter(n=>n.start<(bar+1)*4).map(n=>n.start).join();
+}
 function arrangeTakes(input,rng=Math.random){
  const variants=[];
  const known=new Set();
@@ -453,16 +473,44 @@ function arrangeTakes(input,rng=Math.random){
  variants.sort((a,b)=>b.score-a.score);
  const best=variants.shift();
  const chosen=[best];
- // Prefer different progressions when two performances are equally suitable.
+ // Prefer different openings and progressions among similarly ranked takes.
  const fingerprint=t=>t.chart.map(bar=>bar.map(s=>s.root).join('/')).join(' ');
  const heard=new Set([fingerprint(best)]);
+ const from=input.mode!=='auto'&&input.melodyMode==='develop'?input.phraseEnd||0:0;
+ const rhythm=t=>openingRhythm(t.tracks[0],from);
+ const played=new Set([rhythm(best)]);
  while(variants.length&&chosen.length<3){
-  const index=variants.findIndex(t=>t.score>=variants[0].score-1.45&&!heard.has(fingerprint(t)));
-  const [take]=variants.splice(Math.max(0,index),1);
+  const close=variants.filter(t=>t.score>=variants[0].score-1.45);
+  const pick=close.find(t=>!played.has(rhythm(t))&&!heard.has(fingerprint(t)))||
+   close.find(t=>!played.has(rhythm(t)))||close.find(t=>!heard.has(fingerprint(t)))||close[0];
+  const [take]=variants.splice(variants.indexOf(pick),1);
+  played.add(rhythm(take));
   heard.add(fingerprint(take));
   chosen.push(take);
  }
  return chosen;
+}
+
+// Reject a repeated entrance when alternatives exist. Re-roll the entire seed
+// so pinning the accepted seed will reproduce the same A/B/C ranking.
+function pickArrangement(input,previous,seed,makeRng,nextSeed){
+ const roll=s=>({seed:s,list:arrangeTakes(input,makeRng(s))});
+ if(!nextSeed)return roll(seed);
+ const changeTune=!input.tracks[0].locked&&(input.mode==='auto'||['develop','rhythm'].includes(input.melodyMode));
+ const from=input.mode!=='auto'&&input.melodyMode==='develop'?input.phraseEnd||0:0;
+ const opening=openingRhythm(previous[0],from);
+ const signature=tracks=>JSON.stringify((changeTune?tracks.slice(0,1):tracks.slice(1))
+  .map(t=>t.notes.map(n=>[n.pitch,n.start,n.duration])));
+ const prior=signature(previous);
+ let fallback;
+ for(let i=0;i<5;i++){
+  seed=nextSeed(seed);
+  const take=roll(seed),tracks=take.list[0].tracks;
+  if(signature(tracks)===prior){fallback??=take;continue}
+  if(!changeTune||openingRhythm(tracks[0],from)!==opening)return take;
+  fallback=take;
+ }
+ return fallback;
 }
 
 function generateGenre(input,rng=Math.random,chart=[]){
@@ -517,4 +565,4 @@ function writeHarmony(input,barIndex,section,following,tonal) {
  return result;
 }
 
-if(typeof module!=='undefined')module.exports={genreDefinitions,moodDefinitions,generateGenre,arrangeTakes,writeHarmony,resolveSection,triadName};
+if(typeof module!=='undefined')module.exports={genreDefinitions,moodDefinitions,generateGenre,arrangeTakes,pickArrangement,writeHarmony,resolveSection,triadName};

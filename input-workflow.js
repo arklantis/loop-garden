@@ -105,18 +105,19 @@ document.querySelectorAll('[data-method]').forEach(b=>b.onclick=()=>{
 });
 for(const b of document.querySelectorAll('[data-take]'))b.onclick=()=>selectTake(+b.dataset.take);
 for(const b of document.querySelectorAll('[data-arrange]'))b.onclick=()=>{
- if(b.dataset.arrange==='develop'&&tracks[0].locked)return status('請先解鎖主旋律，再發展成曲。');
+ if(b.dataset.arrange!=='preserve'&&tracks[0].locked)return status('請先解鎖主旋律，才能變更旋律或節奏。');
  melodyMode=b.dataset.arrange;
  updateArrangeControls();
  recordState();
- status(melodyMode==='develop'?'已保留原句，從下一小節開始延伸。':'已保留原句，重新生成時只編配伴奏。');
+ if(melodyMode==='rhythm')return status('保留音高與順序，每次生成都會重編節奏與伴奏。');
+ status(melodyMode==='develop'?'已保留原句，從下一小節開始延伸。':'生成時會套用輸入的原始音高與節奏。');
 };
 for(const id of ['density','rests'])$(id).oninput=updateArrangeControls;
 $('balanceSamples').onchange=()=>{
  if(playing)play(playbackFromTrack===1,audition);
 };
-$('alternate').onclick=()=>generate({alternate:true});
-$('regenTrack').onclick=()=>generate({only:+$('editTrack').value,alternate:true});
+$('alternate').onclick=()=>generate({backing:true});
+$('regenTrack').onclick=()=>generate({only:+$('editTrack').value});
 $('example').onclick=()=>{
  if(tracks[0].locked)return status('主旋律已鎖定，請按鎖頭解鎖。');
  const pool=$('scale').value==='custom'?selected:scale();

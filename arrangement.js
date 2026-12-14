@@ -1,5 +1,5 @@
 // Musical form and candidate selection. All times are quarter-note beats.
-// The source is immutable. Only bars beyond the authored phrase are composed.
+// Timings are rewritten on a take's copy. The input phrase stays immutable.
 const LoopArranger = (() => {
  const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
  const mod=(n,m)=>((n%m)+m)%m;
@@ -33,6 +33,85 @@ const LoopArranger = (() => {
   if(part.end&&!input.loop)return 0;
   if(part.cadence&&input.loop)return 4;
   return paths[part.variant%3][part.bar];
+ }
+
+ // Positions are in eighths. Choose a coherent figure, then bring it back
+ // on the repeated phrase. Give the answer and turnaround their own rhythms.
+ const figures={
+  1:[[0],[0],[1],[2],[0],[3],[4]],
+  2:[[0,4],[0,3],[0,5],[1,4],[0,2],[0,6],[2,5],[1,6]],
+  3:[[0,2,5],[0,3,4],[0,1,4],[0,3,6],[1,2,4],[0,4,5],[0,2,6],[1,4,6],[0,1,5],[0,4,6]],
+  4:[[0,1,3,4],[0,2,4,6],[0,3,4,6],[1,2,4,5],[0,2,3,6],[0,1,4,5],[0,3,5,6],[0,2,5,7]]
+ };
+ function rhythmFigure(count,part,cfg,rng,downbeat){
+  const swing=cfg.drums==='swing';
+  const pick=a=>a[Math.floor(rng()*a.length)];
+  let ticks;
+  if(figures[count]){
+   const choices=figures[count].filter(a=>(!downbeat||a[0]===0)&&(!part.cadence||a.at(-1)<=6));
+   ticks=pick(choices).slice();
+   // Anticipate one beat without crowding a neighbour.
+   if(!swing&&count>1&&rng()<part.energy*.45){
+    const i=1+Math.floor(rng()*(count-1));
+    if(ticks[i]-ticks[i-1]>=2)ticks[i]-=.5;
+   }
+  }else{
+   // Dense performances can contain more notes than a sixteenth-note grid.
+   // Rank grid positions without replacement, favouring accents over offbeats.
+   let slots=8;
+   while(slots<=count)slots*=2;
+   const ranked=Array.from({length:slots},(_,i)=>{
+    const tick=i*8/slots;
+    const weight=tick%4===0?2.5:tick%2===0?1.6:tick%1===0?1:.55;
+    return {tick,score:tick===0?Infinity:rng()*weight};
+   });
+   ticks=ranked.sort((a,b)=>b.score-a.score).slice(0,count).map(s=>s.tick).sort((a,b)=>a-b);
+  }
+  return ticks.map(t=>{
+   const beat=t/2;
+   if(!swing)return beat;
+   const whole=Math.floor(beat),f=beat-whole;
+   return whole+(f<=.5?f*4/3:2/3+(f-.5)*2/3);
+  });
+ }
+
+ function rephrase(input,notes,cfg,variant,rng,first=0){
+  // Work on a take's private copy only. Chord notes share one attack and
+  // empty measures stay empty. Leave any protected introduction untouched.
+  const bars=new Map(),patterns=new Map();
+  for(const n of notes.slice(first)){
+   const bar=Math.floor(n.start/4);
+   if(!bars.has(bar))bars.set(bar,new Map());
+   const attacks=bars.get(bar);
+   if(!attacks.has(n.start))attacks.set(n.start,[]);
+   attacks.get(n.start).push(n);
+  }
+  const gate=clamp(cfg.gate+.12-rng()*.3-(input.rests??20)*.003,.38,.98);
+  for(const [bar,attacks] of bars){
+   const part=form(input,bar,variant);
+   const groups=[...attacks.entries()].sort((a,b)=>a[0]-b[0]).map(pair=>pair[1]);
+   const count=groups.length;
+   const section=part.end?'end':part.cadence?'turn':bar%2?'answer':'theme';
+   const key=section+'-'+count;
+   if(!patterns.has(key)){
+    const anchor=first>0&&bar===Math.floor(notes[first].start/4);
+    patterns.set(key,rhythmFigure(count,part,cfg,rng,anchor));
+   }
+   const onset=patterns.get(key);
+   for(const [i,group] of groups.entries()){
+    const at=onset[i],gap=(onset[i+1]??4)-at;
+    const tail=i===count-1;
+    const space=tail?Math.min(gap*.35,part.breath):0;
+    const sustain=tail&&part.cadence?.94:clamp(gate+(rng()-.5)*.22,.34,.98);
+    const len=Math.min(gap-space,(count===1?Math.min(gap,[1,1.5,2,3,4][Math.floor(rng()*5)]):gap)*sustain);
+    const accent=(at%2===0?1.09:at%1===0?.99:.87)*part.intensity;
+    for(const n of group){
+     n.start=+(bar*4+at).toFixed(6);
+     n.duration=+len.toFixed(6);
+     n.velocity=+Math.min(1,n.velocity*accent).toFixed(4);
+    }
+   }
+  }
  }
 
  // Follow the top voice of polyphonic sources for the response, without
@@ -217,6 +296,6 @@ const LoopArranger = (() => {
   const best=results.sort((a,b)=>b.score-a.score)[0];
   return current&&current.outside>best.outside+.25&&best.score>current.score?best:null;
  }
- return {scenes,style,form,targetDegree,develop,quality,suggestedKey};
+ return {scenes,style,form,targetDegree,develop,rephrase,quality,suggestedKey};
 })();
 if(typeof module!=='undefined')module.exports=LoopArranger;

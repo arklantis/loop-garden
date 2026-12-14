@@ -1,6 +1,6 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {genreDefinitions, generateGenre, arrangeTakes, writeHarmony, resolveSection, triadName} = require('../genres.js');
+const {genreDefinitions, generateGenre, arrangeTakes, pickArrangement, writeHarmony, resolveSection, triadName} = require('../genres.js');
 const {seededRandom} = require('../performance.js');
 const {repeatMotif,performedNotes,articulationInstrument} = require('../articulation.js');
 
@@ -174,4 +174,65 @@ test('key hints need supporting notes and never retune a compatible or custom ph
  assert.equal(suggestedKey(notes.slice(0,2),0,'major'),null);
  assert.equal(suggestedKey(notes,2,'major'),null);
  assert.equal(suggestedKey(notes,0,'custom'),null);
+});
+
+test('repeated generations keep the notes, rewrite the rhythm and re-score the backing',()=>{
+ const p={...phrase([60,60,67],8),melodyMode:'rhythm'};
+ const original=structuredClone(p);
+ const signatures=p.tracks.map(()=>new Set());
+ let previous=p.tracks,seed=31415;
+ for(let i=0;i<10;i++){
+  const roll=pickArrangement(p,previous,seed,seededRandom,s=>s+1);
+  const {tracks}=roll.list[0];
+  assert.notEqual(roll.seed,seed);
+  assert.deepEqual(roll,pickArrangement(p,previous,roll.seed,seededRandom,null));
+  for(const take of roll.list){
+   assert.deepEqual(take.tracks[0].notes.map(n=>n.pitch),original.tracks[0].notes.map(n=>n.pitch));
+  }
+  assert.notDeepEqual(tracks[0].notes.map(n=>n.start),previous[0].notes.map(n=>n.start));
+  for(const [index,t] of tracks.entries())signatures[index].add(JSON.stringify(notesOnly(t)));
+  previous=tracks;
+  seed=roll.seed;
+ }
+ assert(signatures.every(s=>s.size>=5));
+ assert.deepEqual(p,original);
+});
+
+test('retiming keeps chord attacks together, avoids silent bars and respects all locks',()=>{
+ const p={...phrase([64,60,67],4),melodyMode:'rhythm'};
+ const lead=p.tracks[0];
+ lead.notes=lead.notes.filter(n=>n.start<4||n.start>=8);
+ lead.notes[1].start=0;
+ lead.notes[1].touch='tenuto';
+ p.tracks[2].locked=true;
+ for(const {tracks} of arrangeTakes(p,seededRandom(711))){
+  const notes=tracks[0].notes;
+  assert.equal(notes[1].start,notes[0].start);
+  assert.equal(notes[1].touch,'tenuto');
+  assert(notes.every(n=>n.start<4||n.start>=8));
+  assert.deepEqual(tracks[2],p.tracks[2]);
+ }
+ lead.locked=true;
+ const a=arrange(p);
+ assert.deepEqual(a.tracks[0],lead);
+ const b=pickArrangement(p,a.tracks,31415,seededRandom,s=>s+1).list[0];
+ assert.deepEqual(b.tracks[0],lead);
+ assert.notDeepEqual(b.tracks.slice(1).map(notesOnly),a.tracks.slice(1).map(notesOnly));
+});
+
+test('a single pitch and dense phrases can change time without losing notes or overrunning the loop',()=>{
+ for(const genre of ['jazz','pop','ambient'])for(const count of [1,5,8,19]){
+  const p={...phrase([60],2),genre,melodyMode:'rhythm'};
+  p.tracks[0].notes=Array.from({length:count},(_,i)=>({pitch:60,start:i*4/count,duration:2/count,velocity:.75}));
+  const takes=arrangeTakes(p,seededRandom(88));
+  assert(new Set(takes.map(t=>JSON.stringify(notesOnly(t.tracks[0])))).size>1);
+  for(const t of takes){
+   const notes=t.tracks[0].notes;
+   assert.equal(notes.length,count);
+   notes.forEach((n,i)=>{
+    assert.equal(n.pitch,60);
+    assert(n.start>=0&&n.duration>0&&n.start+n.duration<=(notes[i+1]?.start??4)+.00001);
+   });
+  }
+ }
 });

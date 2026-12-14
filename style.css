@@ -27,6 +27,7 @@ button:enabled:active{transform:translateY(1px)}
 button:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-visible,.toggle:focus-within{outline:2px solid var(--mint);outline-offset:2px}
 input,select{min-width:0;max-width:100%}
 input[type=number]{width:100px}
+#seed{width:140px}
 input[type=range]{width:125px;height:5px;margin:0;vertical-align:middle}
 input[type=checkbox]{width:15px;height:15px;vertical-align:middle;margin:0 6px 0 0}
 label{color:var(--muted);font-size:13px}
@@ -72,10 +73,14 @@ header .export{background:#2c2c37;border-color:#40424f;padding:9px 16px}
 #settings{gap:11px}
 #settings .row button{font-size:13px;min-height:30px;padding:4px 7px}
 .controls{display:grid;grid-template-columns:1fr 1.2fr;gap:12px}
-.controls label{display:flex;flex-direction:column;gap:5px}
-.controls select{height:38px}
+.controls label{display:flex;flex-direction:column;gap:5px;min-width:0}
+.controls select{height:38px;width:100%;text-overflow:ellipsis}
 #settings .choice{min-height:30px;gap:4px;flex-wrap:nowrap}
 #melodyModes,#takes{display:flex;align-items:center;gap:3px;border-radius:9px;padding:3px;background:var(--inset)}
+#melodyModes{width:100%}
+#melodyModes button{flex:1}
+.generateActions{display:grid;grid-template-columns:1fr auto;gap:8px}
+#alternate{font-size:13px;color:var(--text);padding:6px 10px}
 #takes span,#scaleMode{font-size:12px;color:var(--muted);padding:0 7px}
 #settings .row #melodyModes button,.transport #takes button{padding:6px 10px;min-height:29px;font-size:13px}
 #settings .row #melodyModes button[aria-pressed=true]{background:#413457;color:#e4ceff}
@@ -89,7 +94,9 @@ header .export{background:#2c2c37;border-color:#40424f;padding:9px 16px}
  #takes span{display:none}
 }
 @media(max-width:380px){
- #settings .row #melodyModes button{font-size:11px;padding:5px}
+ #settings .row #melodyModes button{font-size:11px;padding:5px 3px}
+ .generateActions #generate{font-size:14px;gap:5px}
+ .generateActions #alternate{font-size:12px;padding:5px}
 }
 .primary,#play{background:var(--accent);border-color:transparent;color:var(--ink);font-weight:700}
 .primary:enabled:hover,#play:enabled:hover{background:#cfbfff;color:#11121d;box-shadow:0 4px 18px #b69df624}
@@ -251,7 +258,7 @@ a{color:var(--mint)}
  .tabs svg{display:none}
  .controls{grid-template-columns:1fr 1fr}
  #settings .choice{grid-column:1/-1}
- #generate{grid-column:1/-1}
+ .generateActions{grid-column:1/-1}
  #settings .between{margin:0}
  .keyTools{gap:4px}
  .keyTools label,.keyTools button{font-size:12px;gap:3px}
