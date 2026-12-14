@@ -44,7 +44,7 @@ function drawKeys() {
   $('keys').append(button);
  });
 }
-function generationSettings(){return {genre:$('genre').value,mood:$('mood').value,keepInstruments:$('keepInstruments').checked,bars:+$('bars').value,key:+$('key').value,scale:$('scale').value,selected:[...selected],rule:$('rule').value,mode:$('mode').value,density:+$('density').value,rests:+$('rests').value,loop:$('loop').checked,tracks}}
+function generationSettings(){return {melodyMode,genre:$('genre').value,mood:$('mood').value,keepInstruments:$('keepInstruments').checked,bars:+$('bars').value,key:+$('key').value,scale:$('scale').value,selected:[...selected],rule:$('rule').value,mode:$('mode').value,density:+$('density').value,rests:+$('rests').value,loop:$('loop').checked,tracks}}
 function genreInfo(){const genre=genreDefinitions[$('genre').value];$('genreInfo').textContent=genre.name+'：生成時改變音符長短、和弦奏法、低音與鼓點。情緒不會自動更換 Key 或大小調。'+($('genre').value==='pentatonic'?'五聲方向優先使用選音中的五聲音；若完全沒有交集，保留你的選音。':'')}
 Object.entries(genreDefinitions).forEach(([id,cfg])=>$('genre').add(new Option(cfg.name,id)));$('genre').value='pop';Object.entries(moodDefinitions).forEach(([id,cfg])=>$('mood').add(new Option(cfg.name,id)));$('genre').onchange=genreInfo;genreInfo();
 function generate({listen=true,only=-1,alternate=false}={}) {
@@ -52,30 +52,37 @@ function generate({listen=true,only=-1,alternate=false}={}) {
  if(keyboardRecording)return status('請先結束錄製並採用旋律。');
  const input={...generationSettings(),harmonyChart};
  if(only>=0) {
-  input.mode=only===0?'auto':'manual';
+  const extend=only===0&&input.mode!=='auto'&&melodyMode==='develop'&&tracks[0].notes.length;
+  input.mode=only===0&&!extend?'auto':'manual';
   input.tracks=tracks.map((t,i)=>({...t,locked:t.locked||i!==only}));
  }
- const editable=tracks.map((_,i)=>i).filter(i=>canGenerateTrack(input,i));
+ const manual=input.mode!=='auto';
+ const develop=manual&&melodyMode==='develop'&&!input.tracks[0].locked;
+ const editable=tracks.map((_,i)=>i).filter(i=>canGenerateTrack(input,i)||i===0&&develop);
  if(!editable.length)return status('沒有可生成的軌道，請先解鎖要生成的聲部。');
- if(!editable.includes(0)&&!tracks[0].notes.length&&only<0&&input.mode!=='auto')return status('先彈幾個音，或切到「音階」自動作曲。');
+ if(manual&&!tracks[0].notes.length&&only<0)return status('先彈幾個音，或切到「音階」自動作曲。');
+ let phrase=stepPhrase;
+ if(!manual)phrase=null;
+ if(manual&&only<=0&&!tracks[0].locked&&(phrase||develop)){
+  phrase=phrase||sourcePhrase();
+  const unit=Math.ceil(phrase.end/4)*4;
+  if(develop&&unit>=beats())return status('原句已佔滿小節，請增加長度或縮短原句。');
+  input.phraseEnd=unit;
+  const notes=!develop&&$('repeatPhrase').checked?repeatMotif(phrase.notes,unit,beats()):structuredClone(phrase.notes);
+  input.tracks=input.tracks.map((t,i)=>i===0?{...t,notes}:t);
+ }
  if(alternate)$('seed').value=crypto.getRandomValues(new Uint32Array(1))[0]||1;
  const seed=+$('seed').value;
  if(!Number.isInteger(seed)||seed<1||seed>4294967295)return status('請輸入有效的隨機種子');
+ const list=arrangeTakes(input,seededRandom(seed));
+ const result=list[0];
+ const next=only<0?result.tracks:tracks.map((t,i)=>i===only?result.tracks[i]:t);
+ try{validate({...project(),tracks:next})}catch(err){return status(err.message)}
  stop();
- let phrase=null;
- if(!editable.includes(0)&&!tracks[0].locked&&stepPhrase&&only<0){
-  phrase=stepPhrase;
-  const unit=Math.ceil(phrase.end/4)*4;
-  const notes=$('repeatPhrase').checked?repeatMotif(phrase.notes,unit,beats()):structuredClone(phrase.notes);
-  input.tracks=input.tracks.map((t,i)=>i===0?{...t,notes}:t);
- }
- const chart=[];
- const result=generateGenre(input,seededRandom(seed),chart);
- if(only>=0)tracks[only]=result[only];
- else tracks=result;
- if(editable.includes(1))harmonyChart=chart;
- if(editable.includes(0))phrase=null;
- if(only===0||only<0)stepPhrase=phrase;
+ tracks=structuredClone(next);
+ if(editable.includes(1))harmonyChart=structuredClone(result.chart);
+ if(only<=0)stepPhrase=phrase;
+ takeBank=only<0&&list.length>1?{list,selected:0,key:takeKey()}:null;
  replacing=-1;
  rememberSources();
  version++;
@@ -107,6 +114,22 @@ function keepEditedMelody() {
 }
 
 
+// Measure each decoded sample once, keeping the mix faders and authored
+// velocity differences intact. Long releases shouldn't lower the estimate.
+function sampleProfile(buffer){
+ const data=buffer.getChannelData(0);
+ const size=Math.min(data.length,Math.round(buffer.sampleRate*.72));
+ let peak=0,energy=0;
+ for(let i=0;i<data.length;i++){
+  peak=Math.max(peak,Math.abs(data[i]));
+  if(i<size)energy+=data[i]*data[i];
+ }
+ if(!energy)return {trim:1,offset:0};
+ const rms=Math.sqrt(energy/size);
+ const trim=Math.min(45,1.5/peak,.14/rms);
+ const onset=data.findIndex(v=>Math.abs(v)>=peak*.05)/buffer.sampleRate;
+ return {trim,offset:Math.max(0,Math.min(.14,onset-.018))};
+}
 const instrumentLoads=new Map();
 async function initAudio(wanted) {
  if(!ctx)ctx=new AudioContext();
@@ -118,19 +141,24 @@ async function initAudio(wanted) {
     const suffix=/\.(wav|mp3)$/.test(file)?'':'.mp3';
     const response=await fetch('assets/'+inst+'/'+file+suffix);
     if(!response.ok)throw Error('音源載入失敗：'+inst);
-    return {pitch:+pitch,buffer:await ctx.decodeAudioData(await response.arrayBuffer())};
+    const buffer=await ctx.decodeAudioData(await response.arrayBuffer());
+    return {pitch:+pitch,buffer,...sampleProfile(buffer)};
    })).then(list=>buffers[inst]=list).finally(()=>instrumentLoads.delete(inst));
    instrumentLoads.set(inst,job);
   }
   return instrumentLoads.get(inst);
  }));
 }
-function sound(ac,dest,inst,pitch,time,duration,volume,register=false,ensemble=1,articulation='default',swell=false){inst=articulationInstrument(inst,articulation);if(inst==='drums')ensemble=1;ensemble=[1,3,6].includes(ensemble)?ensemble:1;for(let i=0;i<ensemble;i++){let offset=ensemble===1?0:(i-(ensemble-1)/2)*.025;soundSingle(ac,dest,inst,pitch+offset,time+i*.003,duration,volume/ensemble,register,swell)}}
-function soundSingle(ac,dest,inst,pitch,time,duration,volume,register=false,swell=false){let gain=ac.createGain(),end=time+Math.max(.05,duration),level=volume*.24;gain.connect(dest);gain.gain.setValueAtTime(0,time);gain.gain.linearRampToValueAtTime(level*(swell?.72:1),time+.012);
+function sound(ac,dest,inst,pitch,time,duration,volume,register=false,ensemble=1,articulation='default',swell=false,balance=$('balanceSamples').checked){inst=articulationInstrument(inst,articulation);if(inst==='drums')ensemble=1;ensemble=[1,3,6].includes(ensemble)?ensemble:1;for(let i=0;i<ensemble;i++){let offset=ensemble===1?0:(i-(ensemble-1)/2)*.025;soundSingle(ac,dest,inst,pitch+offset,time+i*.003,duration,volume/ensemble,register,swell,balance)}}
+function soundSingle(ac,dest,inst,pitch,time,duration,volume,register=false,swell=false,balance=false){
+ const sample=buffers[inst]?.reduce((a,b)=>Math.abs(a.pitch-pitch)<Math.abs(b.pitch-pitch)?a:b);
+ const synthTrim=inst.startsWith('synth-')?.28:inst==='erhu'?.31:1;
+ const trim=balance?(sample?.trim??synthTrim):1;
+ let gain=ac.createGain(),end=time+Math.max(.05,duration),level=volume*.24*trim;gain.connect(dest);gain.gain.setValueAtTime(0,time);gain.gain.linearRampToValueAtTime(level*(swell?.72:1),time+.012);
  if(swell&&duration>.35){
   gain.gain.linearRampToValueAtTime(level*1.06,time+duration*.56);
   gain.gain.linearRampToValueAtTime(level*.82,end-.06);
- }else gain.gain.setValueAtTime(level,Math.max(time+.013,end-.06));gain.gain.linearRampToValueAtTime(0,end+.07);if(['erhu','pipa','guzheng','dizi'].includes(inst)){chineseSound(ac,gain,inst,pitch,time,duration,register);return}const track=s=>{if(register)rememberSource(s);s.connect(gain);s.start(time);s.stop(end+.1)};if(buffers[inst]){let sample=buffers[inst].reduce((a,b)=>Math.abs(a.pitch-pitch)<Math.abs(b.pitch-pitch)?a:b),s=ac.createBufferSource();s.buffer=sample.buffer;s.playbackRate.value=2**((pitch-sample.pitch)/12);track(s)}else if(inst.startsWith('synth-')){let osc=ac.createOscillator();osc.type=inst.slice(6);osc.frequency.value=440*2**((pitch-69)/12);track(osc)}else if(inst==='drums'){if(pitch===36){let s=ac.createOscillator();s.frequency.setValueAtTime(140,time);s.frequency.exponentialRampToValueAtTime(45,time+.15);track(s)}else{let b=ac.createBuffer(1,ac.sampleRate*.22,ac.sampleRate),data=b.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;let s=ac.createBufferSource(),filter=ac.createBiquadFilter();filter.type='highpass';filter.frequency.value=pitch===42?7000:1200;s.buffer=b;s.connect(filter);filter.connect(gain);gain.gain.cancelScheduledValues(time+.013);gain.gain.exponentialRampToValueAtTime(.0001,end);s.start(time);s.stop(end+.08);if(register)rememberSource(s)}}else{let s=ac.createOscillator();s.type='sawtooth';s.frequency.value=440*2**((pitch-69)/12);let filter=ac.createBiquadFilter();filter.type='bandpass';filter.frequency.value=800;filter.Q.value=3;s.connect(filter);filter.connect(gain);s.start(time);s.stop(end+.1);if(register)rememberSource(s)}}
+ }else gain.gain.setValueAtTime(level,Math.max(time+.013,end-.06));gain.gain.linearRampToValueAtTime(0,end+.07);if(['erhu','pipa','guzheng','dizi'].includes(inst)){chineseSound(ac,gain,inst,pitch,time,duration,register);return}const track=s=>{if(register)rememberSource(s);s.connect(gain);if(sample&&balance)s.start(time,sample.offset);else s.start(time);s.stop(end+.1)};if(sample){let s=ac.createBufferSource();s.buffer=sample.buffer;s.playbackRate.value=2**((pitch-sample.pitch)/12);track(s)}else if(inst.startsWith('synth-')){let osc=ac.createOscillator();osc.type=inst.slice(6);osc.frequency.value=440*2**((pitch-69)/12);track(osc)}else if(inst==='drums'){if(pitch===36){let s=ac.createOscillator();s.frequency.setValueAtTime(140,time);s.frequency.exponentialRampToValueAtTime(45,time+.15);track(s)}else{let b=ac.createBuffer(1,ac.sampleRate*.22,ac.sampleRate),data=b.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;let s=ac.createBufferSource(),filter=ac.createBiquadFilter();filter.type='highpass';filter.frequency.value=pitch===42?7000:1200;s.buffer=b;s.connect(filter);filter.connect(gain);gain.gain.cancelScheduledValues(time+.013);gain.gain.exponentialRampToValueAtTime(.0001,end);s.start(time);s.stop(end+.08);if(register)rememberSource(s)}}else{let s=ac.createOscillator();s.type='sawtooth';s.frequency.value=440*2**((pitch-69)/12);let filter=ac.createBiquadFilter();filter.type='bandpass';filter.frequency.value=800;filter.Q.value=3;s.connect(filter);filter.connect(gain);s.start(time);s.stop(end+.1);if(register)rememberSource(s)}}
 async function preview(p,inst=tracks[0].instrument){try{await initAudio([inst]);sound(ctx,ctx.destination,inst,p,ctx.currentTime+.02,.65,.7,true)}catch(e){status(e.message)}}
 let audition=-1, activeBuses=[];
 function audibleVolume(t,index) {
@@ -142,9 +170,9 @@ function updateMix(){
  for(const [i,bus] of activeBuses.entries()) bus.gain.setTargetAtTime(gains[i],ctx.currentTime,.015);
  if(loopBase)tracks.forEach((t,i)=>Object.assign(loopBase[i],{volume:t.volume,muted:t.muted,locked:t.locked}));
 }
-function schedule(nextStart) {
- cycleStart=nextStart??ctx.currentTime+.075;
+function schedule(nextStart,offset=0) {
  const sec=60/+$('bpm').value;
+ cycleStart=nextStart??ctx.currentTime+.045-offset*sec;
  if(liveCycle>0&&$('evolve').checked){
   tracks=varyLoop(loopBase,generationSettings(),+$('variation').value,seededRandom((+$('seed').value+liveCycle)>>>0));
   render();
@@ -153,7 +181,7 @@ function schedule(nextStart) {
  activeBuses=tracks.map((tr,i)=>{
   const bus=trackBus(ctx,tr,+$('bpm').value,true);
   bus.gain.value=audibleVolume(tr,i);
-  playPart(ctx,bus,tr,cycleStart,sec,beats(),true);
+  playPart(ctx,bus,tr,cycleStart,sec,beats(),true,offset);
   return bus;
  });
  const old=audioBuses.splice(0,Math.max(0,audioBuses.length-tracks.length));
@@ -196,7 +224,7 @@ function updateHead() {
  if($('editor').open)document.querySelectorAll(`[data-step="${Math.floor(beat*4)}"]`).forEach(el=>el.classList.add('playhead'));
  document.querySelectorAll('[data-midi]').forEach(el=>el.classList.toggle('sounding',audibleVolume(tracks[0],0)>0&&tracks[0].notes.some(n=>n.pitch===+el.dataset.midi&&n.start<=beat&&n.start+n.duration>beat)));
 }
-async function play(backingOnly=false,solo=-1) {
+async function play(backingOnly=false,solo=-1,offset=0) {
  stop();
  playbackFromTrack=backingOnly?1:0;
  audition=solo;
@@ -215,7 +243,7 @@ async function play(backingOnly=false,solo=-1) {
   $('play').classList.add('playing');
   $('play').setAttribute('aria-pressed','true');
   $('previewBacking').setAttribute('aria-pressed',String(backingOnly));
-  schedule();
+  schedule(undefined,offset);
   headTimer=setInterval(updateHead,40);
   status(solo>=0?'獨聽此軌':backingOnly?'正在試聽伴奏':'正在播放整套 Loop');
   $('status').dataset.playing='1';
@@ -242,7 +270,7 @@ async function renderExportAudio(p,seamless=false){
   if(t.muted)return;
   const bus=trackBus(ac,t,p.bpm);
   bus.gain.value=t.volume;
-  playPart(ac,bus,t,0,sec,p.bars*4);
+  playPart(ac,bus,t,0,sec,p.bars*4,false,0,p.balanceSamples===true);
  });
  const rendered=await ac.startRendering();
  if(!seamless)return rendered;
@@ -266,7 +294,8 @@ $('bpm').onchange=()=>{
 };
 $('bars').onchange=()=>{
  stop();
- if(stepPhrase&&stepPhrase.end<=beats()&&!tracks[0].locked){
+ clearTakes();
+ if(stepPhrase&&stepPhrase.end<=beats()&&!tracks[0].locked&&melodyMode!=='develop'){
   const unit=Math.ceil(stepPhrase.end/4)*4;
   tracks[0].notes=$('repeatPhrase').checked?repeatMotif(stepPhrase.notes,unit,beats()):structuredClone(stepPhrase.notes);
   sourceHash=snapshot(tracks[0]);

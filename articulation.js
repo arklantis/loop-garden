@@ -24,10 +24,12 @@ function performedNotes(track, endBeat) {
    swell:longTone && duration>=1.25 && n.touch!=='accent'};
  });
 }
-function playPart(ac,bus,track,start,sec,endBeat,live=false) {
+function playPart(ac,bus,track,start,sec,endBeat,live=false,offset=0,balance) {
  for(const n of performedNotes(track,endBeat)) {
-  sound(ac,bus,track.instrument,n.pitch,start+n.start*sec,n.duration*sec,
-        n.velocity,live,track.ensemble||1,n.articulation,n.swell);
+  const missed=Math.max(0,offset-n.start);
+  if(missed>=n.duration||missed>0&&track.instrument==='drums')continue;
+  sound(ac,bus,track.instrument,n.pitch,start+(n.start+missed)*sec,(n.duration-missed)*sec,
+        n.velocity,live,track.ensemble||1,n.articulation,n.swell,balance);
  }
 }
 function repeatMotif(source,span,total){

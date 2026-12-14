@@ -62,6 +62,8 @@ header .export{background:#2c2c37;border-color:#40424f;padding:9px 16px}
 #pianoKeys .black:hover{background:#474357}
 #pianoKeys button:is(.sounding,.down,:active){background:var(--accent);color:#181027;box-shadow:inset 0 -3px #8272aa}
 #stepTools{flex-wrap:nowrap;min-width:0;gap:4px}
+#setup #keySuggestion{color:var(--mint);background:#223c35}
+#setup #keySuggestion b{font:600 14px Consolas,monospace}
 #phrase{flex:1;min-width:0;font-size:13px;color:var(--muted);gap:5px;overflow:auto;white-space:nowrap;scrollbar-width:thin}
 #stepTools #phrase button{font-size:13px;background:#352e4a;color:#d8c7ff;min-height:28px;border-radius:6px;padding:5px 10px}
 #stepTools #phrase button[aria-pressed=true]{color:var(--ink);background:var(--accent)}
@@ -72,7 +74,23 @@ header .export{background:#2c2c37;border-color:#40424f;padding:9px 16px}
 .controls{display:grid;grid-template-columns:1fr 1.2fr;gap:12px}
 .controls label{display:flex;flex-direction:column;gap:5px}
 .controls select{height:38px}
-#settings .choice{min-height:30px;gap:4px}
+#settings .choice{min-height:30px;gap:4px;flex-wrap:nowrap}
+#melodyModes,#takes{display:flex;align-items:center;gap:3px;border-radius:9px;padding:3px;background:var(--inset)}
+#takes span,#scaleMode{font-size:12px;color:var(--muted);padding:0 7px}
+#settings .row #melodyModes button,.transport #takes button{padding:6px 10px;min-height:29px;font-size:13px}
+#settings .row #melodyModes button[aria-pressed=true]{background:#413457;color:#e4ceff}
+.transport #takes button[aria-pressed=true]{background:#224139;color:var(--mint);font-weight:700}
+#settings .row #melodyModes button:hover,.transport #takes button:hover{border-color:var(--accent)}
+#settingsDialog output{font-variant-numeric:tabular-nums;margin-left:auto;color:var(--mint);padding:0 10px}
+#settingsDialog>label:has(input[type=range]){display:flex;align-items:center}
+@media(max-width:1180px){
+ #settings .row #melodyModes button,.transport #takes button{font-size:12px;padding:6px}
+ #alternate svg{display:none}
+ #takes span{display:none}
+}
+@media(max-width:380px){
+ #settings .row #melodyModes button{font-size:11px;padding:5px}
+}
 .primary,#play{background:var(--accent);border-color:transparent;color:var(--ink);font-weight:700}
 .primary:enabled:hover,#play:enabled:hover{background:#cfbfff;color:#11121d;box-shadow:0 4px 18px #b69df624}
 #generate{font-size:16px;min-height:45px;gap:10px}
@@ -101,8 +119,14 @@ header .export{background:#2c2c37;border-color:#40424f;padding:9px 16px}
 .laneTitle h2{font-size:14px;color:var(--muted)}
 #version{font:13px Consolas,monospace;color:var(--muted)}
 .barentry,#measure,#measure>div,.clip{flex:1;min-width:0}
-#measure>div{border-left:1px solid var(--edge);min-height:36px;padding:0 9px;gap:4px;color:#a3a4b7;line-height:1;font:12px Consolas,monospace}
-#measure select{flex:1;max-width:90px;min-width:0;font-size:13px;padding:3px 1px;min-height:26px;color:var(--mint);border:none;background:#203732}
+#measure>div{border-left:1px solid var(--edge);min-height:36px;color:#a3a4b7;line-height:1;font:12px Consolas,monospace}
+#sequence{overflow-x:auto;scrollbar-width:thin}
+.barrow,.track{min-width:calc(var(--gutter) + var(--bars)*76px)}
+#measure>div{padding:3px 4px;gap:2px;flex-direction:column;justify-content:flex-start}
+#measure>div>span{font-size:11px;line-height:14px}
+#measure>div:has(select+select)>select{min-width:56px}
+#measure>div select{width:100%}
+#measure select{flex:none;max-width:90px;min-width:0;font-size:13px;padding:1px 2px;min-height:22px;color:var(--mint);border:none;background:#203732}
 .track{border-top:1px solid var(--edge);--track:var(--accent);min-height:clamp(58px,7.9vh,82px);padding:0}
 .track:nth-child(2){--track:#84dacf}
 .track:nth-child(3){--track:#ffb184}
@@ -205,9 +229,8 @@ a{color:var(--mint)}
  .channel .trackIcon{width:28px;margin-right:3px}
  #generate{min-height:38px}
  header{gap:6px}
- #measure>div{padding:3px;flex-wrap:wrap}
- #measure select{min-width:42px;flex-basis:40%}
- #measure>div>span{min-width:100%}
+ #measure>div{padding:3px}
+ #measure select{min-width:42px}
  .transport{gap:4px}
  #sequence{overflow-x:auto}
  .barrow,.track{min-width:calc(var(--gutter) + var(--bars)*72px)}

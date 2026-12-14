@@ -502,3 +502,20 @@ Object.assign(UI_EN, {
 });
 
 Object.assign(UI_EN,{'放棄文字修改':'Discard text changes','自動 · 涵蓋整軌':'Fit track','和弦伴奏':'Chords'});
+
+Object.assign(UI_EN,{
+ '平衡樂器音量':'Balance instrument levels','建議調性':'Suggested key','用建議調性編曲，保留原音高':'Use suggested key without transposing',
+ '已採用建議調性，原音高不變。按「生成 Loop」編配伴奏。':'Key adopted without transposing. Generate loop to arrange the backing.',
+ '旋律編排':'Melody treatment','保留旋律':'Keep melody','發展成曲':'Develop','試聽編曲版本':'Compare arrangements',
+ '保留輸入音符，重新編配伴奏':'Keep the original notes and arrange the backing',
+ '從下一小節開始，依照原句延伸旋律':'Continue your phrase from the next bar',
+ '依選音自動作曲':'Compose from scale','首選編曲':'Top pick','試聽':'Listen',
+ '悠閒村莊':'Village','神聖教堂':'Chapel','緊張對峙':'Standoff','激烈戰鬥':'Battle','傷感離別':'Farewell',
+ '取消保留樂器，可跟著曲風或情境自動配器。鎖定的音軌不會改變。':'Uncheck to use the style or scene instruments. Locked tracks stay intact.',
+ '請先解鎖主旋律，再發展成曲。':'Unlock the melody before developing it.',
+ '已保留原句，從下一小節開始延伸。':'Your phrase will be developed starting in the next bar.',
+ '原句已佔滿小節，請增加長度或縮短原句。':'The phrase fills the loop. Add bars or shorten the phrase.',
+ '已保留原句，重新生成時只編配伴奏。':'Your notes will stay intact when you generate the backing.',
+ '「發展成曲」會保留開頭，從下一小節開始變奏。請留至少一小節，錄音或匯入後要先解鎖旋律。':'Develop preserves your opening and writes variations from the next bar. Leave at least one empty bar. Unlock recorded or imported melodies first.',
+ '生成後可切換 A、B、C 試聽，A 是首選。修改音符或鎖定音軌後會保留目前版本，儲存與匯出也使用這一版。':'Compare takes A, B and C after generating. A is the top pick. Editing notes or locking tracks keeps the selected take. Save and export use this take.'
+});

@@ -1,6 +1,6 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {genreDefinitions, generateGenre, writeHarmony, resolveSection, triadName} = require('../genres.js');
+const {genreDefinitions, generateGenre, arrangeTakes, writeHarmony, resolveSection, triadName} = require('../genres.js');
 const {seededRandom} = require('../performance.js');
 const {repeatMotif,performedNotes,articulationInstrument} = require('../articulation.js');
 
@@ -73,4 +73,105 @@ test('articulation changes the performance, not the saved score',()=>{
  assert(a.duration>1&&b.velocity>.8&&c.duration<.5);
  assert.equal(articulationInstrument(t.instrument,'pizzicato'),'violin-pizz');
  assert.deepEqual(t,original);
+});
+
+const {scenes,suggestedKey}=require('../arrangement.js');
+function develop(pitches=[60,64,67],bars=8) {
+ const p=phrase(pitches,bars);
+ p.tracks[0].notes=p.tracks[0].notes.slice(0,pitches.length);
+ return {...p,melodyMode:'develop',phraseEnd:4};
+}
+const notesOnly=t=>t.notes.map(n=>[n.pitch,n.start,n.duration]);
+
+test('six candidates yield distinct, reproducible takes with a verbatim opening',()=>{
+ const p=develop(),original=structuredClone(p);
+ p.tracks[0].notes[1].touch='accent';
+ const list=arrangeTakes(p,seededRandom(97));
+ assert.equal(list.length,3);
+ assert.deepEqual(list,arrangeTakes(p,seededRandom(97)));
+ assert.equal(new Set(list.map(t=>JSON.stringify(t.tracks.map(notesOnly)))).size,3);
+ assert.ok(list.every(t=>t.score<=list[0].score));
+ for(const {tracks} of list){
+  const tune=tracks[0].notes;
+  assert.deepEqual(tune.filter(n=>n.start<4),p.tracks[0].notes);
+  assert(tune.some(n=>n.start>=28));
+  assert(tune.some(n=>![60,64,67].includes(n.pitch)));
+  assert(Math.abs(tune.at(-1).pitch-60)<=2);
+ }
+ delete p.tracks[0].notes[1].touch;
+ assert.deepEqual(p,original);
+});
+test('a polyphonic phrase with rests stays intact, including a silent authored bar',()=>{
+ const p=develop();
+ p.tracks[0].notes[1].start=0;
+ p.tracks[0].notes[2].start=2.33;
+ p.phraseEnd=8;
+ const out=arrange(p);
+ assert.deepEqual(out.tracks[0].notes.filter(n=>n.start<8),p.tracks[0].notes);
+ assert.ok(out.tracks[0].notes.some(n=>n.start===8));
+ p.tracks[0].locked=true;
+ p.keepInstruments=false;
+ p.mood='battle';
+ assert.deepEqual(arrange(p).tracks[0],p.tracks[0]);
+});
+test('eight bars can leave the two-chord rut and respond to an entirely different theme',()=>{
+ for(const genre of ['pop','ballad','ambient','electronic','orchestral']){
+  const p={...phrase([60,64,67],8),genre};
+  const {chart,tracks}=arrange(p);
+  assert(new Set(chart.flat().map(s=>s.root)).size>=3,genre);
+  assert.deepEqual(tracks[0],p.tracks[0]);
+  const other=arrange({...phrase([62,65,69],8),genre});
+  assert.notDeepEqual(other.chart,chart);
+  assert.notDeepEqual(notesOnly(other.tracks[2]),notesOnly(tracks[2]));
+ }
+});
+test('manual mode density and rests change actual backing notes without moving the lead',()=>{
+ const p=phrase([60,64,67],8);
+ for(const genre of Object.keys(genreDefinitions)){
+  const output=(density,rests)=>arrange({...p,genre,density,rests}).tracks;
+  const dense=output(95,0),sparse=output(20,0),space=output(95,65);
+  const count=tracks=>tracks.slice(1).reduce((sum,t)=>sum+t.notes.length,0);
+  assert(count(dense)>count(sparse),genre+' density');
+  assert(count(dense)>count(space),genre+' rests');
+  for(const tracks of [dense,sparse,space])assert.deepEqual(tracks[0],p.tracks[0]);
+ }
+});
+test('scene arrangements change orchestration, rhythm and bass at constant tempo',()=>{
+ const p=phrase([60,64,67],8);
+ const signatures=new Set();
+ for(const mood of Object.keys(scenes)){
+  const {tracks}=arrange({...p,mood,keepInstruments:false});
+  assert.deepEqual(tracks.map(t=>t.instrument),scenes[mood].palette);
+  assert.deepEqual(tracks[0].notes,p.tracks[0].notes);
+  signatures.add(JSON.stringify(tracks.slice(1).map(notesOnly)));
+ }
+ assert.equal(signatures.size,5);
+ const gentle=arrange({...p,mood:'chapel'}),battle=arrange({...p,mood:'battle'});
+ assert(gentle.tracks[3].notes.length<battle.tracks[3].notes.length);
+});
+test('strict selected pitches, irregular sources and tiny custom scales remain playable',()=>{
+ for(const bars of [2,4,8])for(const selected of [[0],[0,3],[0,3,7,10]]){
+  for(const mode of ['auto','manual']){
+   const p={...develop([60],bars),mode,selected,scale:'custom',genre:'pentatonic'};
+   for(const {tracks,chart} of arrangeTakes(p,seededRandom(31415))){
+    assert.equal(chart.length,bars);
+    for(const [index,t] of tracks.entries()){
+     for(const n of t.notes){
+      assert(Number.isInteger(n.pitch)&&n.pitch>=24&&n.pitch<=108);
+      assert(n.start>=0&&n.duration>0&&n.start+n.duration<=bars*4+.00001);
+      if(index!==3)assert(selected.includes(n.pitch%12));
+     }
+    }
+   }
+  }
+ }
+});
+test('key hints need supporting notes and never retune a compatible or custom phrase',()=>{
+ const notes=develop([62,66,69]).tracks[0].notes;
+ const guess=suggestedKey(notes,0,'major');
+ assert.equal(guess.key,2);
+ assert.equal(guess.scale,'major');
+ assert.equal(suggestedKey(notes.slice(0,2),0,'major'),null);
+ assert.equal(suggestedKey(notes,2,'major'),null);
+ assert.equal(suggestedKey(notes,0,'custom'),null);
 });

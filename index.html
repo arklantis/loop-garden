@@ -35,6 +35,7 @@
      <label>八度<select id="keyboardOctave"><option value="2">C2</option><option value="3">C3</option><option value="4" selected>C4</option><option value="5">C5</option></select></label>
      <label>音長<select id="stepDuration"><option value=".25">¼</option><option value=".5">½</option><option value="1" selected>1 拍</option><option value="2">2 拍</option><option value="4">4 拍</option></select></label>
      <button id="insertRest" title="插入休止符" data-icon="pause">休止</button>
+     <button id="keySuggestion" hidden title="用建議調性編曲，保留原音高"><span>建議調性</span><b></b></button>
      <span class="push"></span>
      <button id="liveMode" data-icon="record" aria-pressed="false">即時錄製</button>
     </div>
@@ -64,7 +65,13 @@
     <label>曲風<select id="genre"></select></label>
     <label>情緒<select id="mood"></select></label>
    </div>
-   <div class="row choice"><label><input id="repeatPhrase" type="checkbox" checked>重複短句填滿小節</label><span class="push"></span><button id="alternate" data-icon="shuffle" title="換一種編曲">換一版</button></div>
+   <div class="row choice">
+    <div id="melodyModes" role="group" aria-label="旋律編排">
+     <button data-arrange="preserve" aria-pressed="true" title="保留輸入音符，重新編配伴奏">保留旋律</button>
+     <button data-arrange="develop" aria-pressed="false" title="從下一小節開始，依照原句延伸旋律">發展成曲</button>
+    </div>
+    <span id="scaleMode" hidden>依選音自動作曲</span>
+    <span class="push"></span><button id="alternate" data-icon="shuffle" title="換一種編曲">換一版</button></div>
    <button id="generate" class="primary" data-icon="spark">生成 Loop</button>
   </section>
  </div>
@@ -76,9 +83,15 @@
    <span class="position" id="position">1.1</span>
    <label class="tempo"><input id="bpm" aria-label="速度" type="number" min="50" max="180" value="96"> BPM</label>
    <output id="bpmText" hidden></output>
-   <select id="bars" aria-label="長度"><option value="2">2 小節</option><option value="4" selected>4 小節</option><option value="8">8 小節</option></select>
+   <select id="bars" aria-label="長度"><option value="2">2 小節</option><option value="4">4 小節</option><option value="8" selected>8 小節</option></select>
    <button id="previewBacking" data-icon="phones" aria-pressed="false">只聽伴奏</button>
    <span class="push"></span>
+   <div id="takes" role="group" aria-label="試聽編曲版本" hidden>
+    <span>試聽</span>
+    <button data-take="0" aria-pressed="true" title="首選編曲">A</button>
+    <button data-take="1" aria-pressed="false">B</button>
+    <button data-take="2" aria-pressed="false">C</button>
+   </div>
    <button id="mixTools" data-icon="sliders">混音與效果</button>
   </div>
   <div id="sequence">
@@ -91,9 +104,12 @@
 <dialog id="settingsDialog">
  <h2>編曲設定</h2>
  <p id="genreInfo" class="hint"></p>
+ <label><input id="repeatPhrase" type="checkbox" checked>重複短句填滿小節</label>
  <label><input id="keepInstruments" type="checkbox" checked> 保留目前樂器</label>
- <label>音符密度<input id="density" type="range" min="20" max="95" value="65"></label>
- <label>休止機率<input id="rests" type="range" min="0" max="65" value="20"></label>
+ <p class="hint">取消保留樂器，可跟著曲風或情境自動配器。鎖定的音軌不會改變。</p>
+ <label><input id="balanceSamples" type="checkbox" checked> 平衡樂器音量</label>
+ <label>音符密度<output id="densityValue"></output><input id="density" type="range" min="20" max="95" value="65"></label>
+ <label>休止機率<output id="restsValue"></output><input id="rests" type="range" min="0" max="65" value="20"></label>
  <div class="row"><label>隨機種子（相同設定可重現）<input id="seed" type="number" min="1" max="4294967295" value="31415"></label><button id="newSeed">換一個隨機種子</button></div>
 </dialog>
 <dialog id="sourceDialog"><section id="humPanel"><h2>哼唱／口技 → 指定聲部</h2><p class="hint">單人清唱即可，不必知道音名。先設定大約速度；哼唱辨識音高、長短與停頓，口技辨識敲擊時間。錄音僅在本機處理，最長 45 秒。</p><label>這段聲音要放在哪裡？<select id="humTarget"><option value="0">主旋律 · 辨識音高與節奏</option><option value="1">伴奏 · 辨識單音樂句</option><option value="2">低音 · 辨識單音樂句</option><option value="3">鼓節奏 · 辨識口技敲擊</option></select></label><p class="hint">伴奏可先錄一條單音樂句；這版不辨識同時唱出的多音和弦。口技鼓聲分類是粗略估計，可在編輯區修正。</p><div class="row"><button id="recordHum" class="primary">● 開始哼唱錄音</button><button id="stopHum" disabled>■ 結束錄音</button><button id="openHum">匯入錄音</button><input id="humFile" type="file" accept="audio/*" hidden></div><p id="humStatus" role="status">尚未錄音。可先試用示範，了解辨識流程。</p><audio id="humAudio" controls hidden></audio><div class="row"><label><input id="humQuantize" type="checkbox"> 對齊半拍節奏</label><label><input id="humSnap" type="checkbox"> 修正到目前調性／自訂選音</label><label><input id="humTrim" type="checkbox" checked> 去掉開頭等待，保留中間休止</label><label><input id="humFit" type="checkbox"> 太長時壓縮至 8 小節（會改節奏）</label></div><div class="row"><button id="analyzeHum" disabled>辨識／重新分析</button><button id="demoHum">試用示範哼唱音色</button><button id="previewHum" disabled>▶ 試聽辨識旋律</button><button id="applyHum" disabled class="primary">採用到指定聲部</button></div><pre id="humResult">辨識結果會先顯示在這裡，不會直接覆蓋作品。</pre><p class="hint">這版不自動猜速度：按目前 BPM 換算拍數；不勾節奏對齊時保留原始時間。滑音、氣音、雜音或連續同音可能需要修正。示範是合成測試聲音，不代表真人辨識準確率。</p></section><section id="musicImportPanel"><h2>匯入其他音樂檔</h2><p class="hint">選擇 MIDI（.mid／.midi）、未壓縮 MusicXML（.musicxml／.xml），或 MP3、WAV、OGG、M4A、AAC、FLAC、WebM 錄音。檔案只在本機讀取，不上傳伺服器。</p><div class="row"><button id="chooseMusicFile">選擇音樂檔案</button><span id="musicImportFilename">尚未選檔</span><input id="musicImportFile" type="file" accept=".mid,.midi,.musicxml,.xml,.mp3,.wav,.ogg,.m4a,.aac,.flac,.webm" hidden></div><label>若選音訊，辨識為<select id="audioImportTarget"><option value="0">主旋律 · 哼唱</option><option value="1">伴奏 · 單音樂句</option><option value="2">低音 · 單音樂句</option><option value="3">鼓節奏 · 口技</option></select></label><p class="hint">音訊限 45 秒／30 MB，依瀏覽器解碼能力讀取。適合單人哼唱或口技；混音歌曲不能還原完整多軌。樂譜限 5 MB；目前不讀取 .mxl 壓縮樂譜或各軟體專用工程檔。</p><p id="musicImportStatus" role="status">讀取後先預覽，採用才會修改作品。</p><div id="musicImportPreview" hidden><div class="row"><label>來源開始拍（從 0 起）<input id="importFrom" type="number" min="0" step=".25" value="0"></label><label>採用片段長度<select id="importBars"><option value="2">2 小節 · 8 拍</option><option value="4">4 小節 · 16 拍</option><option value="8">8 小節 · 32 拍</option></select></label></div><p class="hint">片段放在作品第 0 拍開始。對應的軌道會被取代並鎖定；最多四個聲部，多餘聲部可另選。這版每小節固定 4 拍。</p><div id="importTrackMap"></div><label><input type="checkbox" id="importTempo"> 採用來源速度（會影響整首作品）</label><label><input type="checkbox" id="importKey"> 採用來源調號（其餘音軌不移調）</label><label><input type="checkbox" id="importInstruments" checked> 對應到內建近似樂器</label><pre id="musicImportSummary"></pre><div class="row"><button id="previewMusicImport">試聽採用後的作品</button><button id="applyMusicImport">採用所選聲部與片段</button></div></div></section><section id="exchange"><h2>本專案專用格式／AI 複製貼上</h2><p class="hint">這區只使用 Loop Garden 專案格式。AI 回傳的完整 JSON 可直接貼在下方，不必另存檔案。也可選擇 .json 或內含相同 JSON 的 .txt，讀取後再套用。</p><label>希望 AI 怎麼改？<input id="wish" value="保留主旋律，只改寫伴奏，讓它適合安靜的遊戲場景。"></label><button id="prompt">產生 AI 編曲要求</button><button id="copy">複製下方內容</button><textarea id="exchangeText" placeholder="編曲要求會出現在這裡。也可貼入 AI 回傳的完整專案 JSON，再按匯入。" spellcheck="false"></textarea><button id="import">檢查並套用專案 JSON</button><p class="hint">將要求貼到你使用的 AI，再把完整 JSON 貼回此欄。按「檢查並套用」會取代完整作品；格式錯誤則不修改。其他軟體的 JSON 不是本專案格式。</p></section></dialog>
@@ -125,11 +141,14 @@
 <dialog id="helpDialog"><h2>使用說明</h2>
  <p>點琴鍵或按電腦鍵盤逐音輸入。Z／X 移動八度，空白鍵播放或停止。點音名後再彈，可替換該音。</p>
  <p>按「生成 Loop」保留主旋律並編配和弦、低音與鼓。用「音階」可按選音生成整首曲子。鎖定的音軌會保留。</p>
+ <p>「發展成曲」會保留開頭，從下一小節開始變奏。請留至少一小節，錄音或匯入後要先解鎖旋律。</p>
+ <p>生成後可切換 A、B、C 試聽，A 是首選。修改音符或鎖定音軌後會保留目前版本，儲存與匯出也使用這一版。</p>
  <p>點小節上方的和弦可重新配和聲。點軌道開啟編輯，點空格新增音符，點音符選取，拖右端改長短，右鍵開啟選單。</p>
  <p>音量與靜音即時生效。儲存 JSON 可保留專案，遊戲循環音樂可匯出無縫 WAV。</p>
  <details><summary>音源與原型範圍</summary><p>取樣音源包括原有六種樂器，以及 VSCO 2 CE 的小提琴獨奏／群奏、中提琴群奏、大提琴群奏、法國號、雙簧管、豎琴。VSCO 取樣為 CC0。中國樂器二胡、琵琶、古箏、竹笛目前為程式合成近似，不是真實取樣。來源：N. P. Brosowsky / tonejs-instruments，原有取樣 CC BY 3.0；詳細來源、取樣音高對照與授權保存在 assets 及 SOURCES.md。鼓與「合成母音」由程式合成，母音不是錄製的真人合唱。此版用少量音高取樣移調，音色與演奏真實感仍需評估。已提供 WAV、MP3、MIDI、MusicXML 輸出。MIDI／MusicXML 使用通用音色對應，不含原音源與完整效果。</p><p>MP3 編碼使用 <a href="https://github.com/zhuker/lamejs" target="_blank">lamejs／LAME（LGPL，原始碼）</a>，<a href="vendor/lame-LICENSE.txt" target="_blank">授權說明</a>。</p><a href="https://github.com/nbrosowsky/tonejs-instruments" target="_blank">音源來源</a></details>
 </dialog>
 <script src="instrument-bank.js"></script>
+<script src="arrangement.js"></script>
 <script src="genres.js"></script>
 <script src="articulation.js"></script>
 <script src="performance.js"></script>

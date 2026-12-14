@@ -1,5 +1,56 @@
 // Studio state is optional in v1 JSON. The four tracks remain independently playable.
 let harmonyChart=[], stepPhrase=null, sourceHash='', chordHash='', replacing=-1;
+let melodyMode='preserve',takeBank=null;
+function updateArrangeControls(){
+ const auto=$('mode').value==='auto';
+ $('melodyModes').hidden=auto;
+ $('scaleMode').hidden=!auto;
+ $('repeatPhrase').parentElement.hidden=auto||melodyMode==='develop';
+ for(const button of document.querySelectorAll('[data-arrange]')){
+  button.setAttribute('aria-pressed',String(button.dataset.arrange===melodyMode));
+ }
+ for(const id of ['density','rests'])$(id+'Value').value=$(id).value+'%';
+}
+function clearTakes(){
+ takeBank=null;
+ $('takes').hidden=true;
+}
+function takeKey(){
+ // Mixer adjustments stay live across comparisons. Edits to notes and
+ // changes to locks invalidate stale takes before a switch can overwrite them.
+ return JSON.stringify([tracks.map(t=>[t.notes,t.locked,t.instrument,t.rowAccidentals]),harmonyChart]);
+}
+function paintTakes(){
+ if(!takeBank||takeKey()!==takeBank.key)return clearTakes();
+ $('takes').hidden=takeBank.list.length<2;
+ for(const button of document.querySelectorAll('[data-take]')){
+  const index=+button.dataset.take;
+  button.hidden=index>=takeBank.list.length;
+  button.setAttribute('aria-pressed',String(index===takeBank.selected));
+ }
+}
+function selectTake(index){
+ if(!takeBank||!takeBank.list[index]||takeKey()!==takeBank.key)return clearTakes();
+ if(index===takeBank.selected){
+  if(!playing)play();
+  return;
+ }
+ const backing=playbackFromTrack===1;
+ const beat=playing&&ctx?((ctx.currentTime-cycleStart)*+$('bpm').value/60+beats())%beats():0;
+ stop();
+ const selected=takeBank.list[index];
+ for(const [i,track] of tracks.entries()){
+  if(track.locked)continue;
+  track.notes=structuredClone(selected.tracks[i].notes);
+ }
+ if(!tracks[1].locked)harmonyChart=structuredClone(selected.chart);
+ takeBank.selected=index;
+ takeBank.key=takeKey();
+ replacing=-1;
+ rememberSources();
+ render();
+ play(backing,-1,beat);
+}
 const snapshot=t=>JSON.stringify(t.notes);
 const harmonyNotes=t=>JSON.stringify(t.notes.map(n=>[n.pitch,n.start]));
 function rememberSources(){
@@ -7,18 +58,21 @@ function rememberSources(){
  chordHash=harmonyNotes(tracks[1]);
 }
 function studioData(){
- return {harmonyChart,stepPhrase,repeatPhrase:$('repeatPhrase').checked};
+ return {harmonyChart,stepPhrase,melodyMode,balanceSamples:$('balanceSamples').checked,repeatPhrase:$('repeatPhrase').checked};
 }
 function restoreStudio(p){
+ clearTakes();
+ $('balanceSamples').checked=p.balanceSamples===true;
+ melodyMode=p.melodyMode==='develop'?'develop':'preserve';
  const validTones=tones=>Array.isArray(tones)&&tones.length>0&&tones.length<=12&&tones.every(n=>Number.isInteger(n)&&n>=0&&n<=11);
  const validChart=Array.isArray(p.harmonyChart)&&p.harmonyChart.length===p.bars&&
   p.harmonyChart.every(bar=>Array.isArray(bar)&&bar.length>0&&bar.length<=2&&bar.every(s=>
    s&&validTones([s.root])&&validTones(s.chord)&&[0,2].includes(s.from)&&[2,4].includes(s.to)&&s.from<s.to&&
-   Array.isArray(s.pitches)&&s.pitches.every(x=>Number.isInteger(x)&&x>=24&&x<=108)));
+   Array.isArray(s.pitches)&&s.pitches.length>0&&s.pitches.every(x=>Number.isInteger(x)&&x>=24&&x<=108)));
  harmonyChart=validChart?p.harmonyChart:[];
  const phrase=p.stepPhrase;
  stepPhrase=phrase&&Number.isFinite(phrase.end)&&phrase.end>=.25&&phrase.end<=beats()&&
-  Array.isArray(phrase.notes)&&phrase.notes.length<=128&&phrase.notes.every((n,i)=>n&&
+  Array.isArray(phrase.notes)&&phrase.notes.length<=3000&&phrase.notes.every((n,i)=>n&&
     n.start+n.duration<=phrase.end+.00001&&JSON.stringify(n)===JSON.stringify(p.tracks[0].notes[i])) ? phrase:null;
  $('repeatPhrase').checked=p.repeatPhrase!==false;
  replacing=-1;
@@ -97,8 +151,33 @@ function appendStep(pitch){
  }
  storePhrase(phrase);
 }
+let suggestedTonality=null;
+function refreshSuggestion(notes){
+ suggestedTonality=arranger.suggestedKey(notes,+$('key').value,$('scale').value);
+ const hint=$('keySuggestion');
+ hint.hidden=!suggestedTonality;
+ if(suggestedTonality){
+  const {key,scale}=suggestedTonality;
+  hint.querySelector('b').textContent=tonicNames[scale][key]+(scale==='minor'?'m':'');
+ }
+}
+$('keySuggestion').onclick=()=>{
+ if(!suggestedTonality)return;
+ stop();
+ oldKey=suggestedTonality.key;
+ oldScaleMode=suggestedTonality.scale;
+ $('key').value=oldKey;
+ $('scale').value=oldScaleMode;
+ selected=scale();
+ clearTakes();
+ drawKeys();
+ drawPiano();
+ render();
+ status('已採用建議調性，原音高不變。按「生成 Loop」編配伴奏。');
+};
 function renderPhrase(){
  const {notes,end}=sourcePhrase();
+ refreshSuggestion(notes);
  const target=$('phrase');
  target.replaceChildren();
  $('backspace').disabled=$('clearPhrase').disabled=!end||tracks[0].locked;
@@ -202,6 +281,7 @@ function trackRow(t,i){
  },!!t.muted);
  mute.className='mute';
  const lock=laneButton('鎖定','unlock',()=>{
+  clearTakes();
   t.locked=!t.locked;
   lock.innerHTML=glyph(t.locked?'lock':'unlock');
   lock.setAttribute('aria-pressed',String(!!t.locked));
@@ -275,6 +355,8 @@ function paintMeasures(){
 }
 function refreshStudio(){
  syncSources();
+ paintTakes();
+ updateArrangeControls();
  renderPhrase();
  paintMeasures();
  $('tracks').replaceChildren(...tracks.map(trackRow));

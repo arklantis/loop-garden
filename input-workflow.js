@@ -94,7 +94,7 @@ function setInputMethod(method){
  $('mode').value=auto?'auto':'manual';
  $('scalePanel').hidden=!auto;
  $('keyboardPanel').hidden=auto;
- $('repeatPhrase').parentElement.hidden=auto;
+ updateArrangeControls();
  document.querySelectorAll('[data-method]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.method===method)));
  syncTonality();
 }
@@ -103,6 +103,18 @@ document.querySelectorAll('[data-method]').forEach(b=>b.onclick=()=>{
  if(b.dataset.method==='auto')status('選音階或自行點選用音，生成整套 Loop。');
  if(b.dataset.method==='keyboard')status('按琴鍵輸入旋律，再按「生成 Loop」。');
 });
+for(const b of document.querySelectorAll('[data-take]'))b.onclick=()=>selectTake(+b.dataset.take);
+for(const b of document.querySelectorAll('[data-arrange]'))b.onclick=()=>{
+ if(b.dataset.arrange==='develop'&&tracks[0].locked)return status('請先解鎖主旋律，再發展成曲。');
+ melodyMode=b.dataset.arrange;
+ updateArrangeControls();
+ recordState();
+ status(melodyMode==='develop'?'已保留原句，從下一小節開始延伸。':'已保留原句，重新生成時只編配伴奏。');
+};
+for(const id of ['density','rests'])$(id).oninput=updateArrangeControls;
+$('balanceSamples').onchange=()=>{
+ if(playing)play(playbackFromTrack===1,audition);
+};
 $('alternate').onclick=()=>generate({alternate:true});
 $('regenTrack').onclick=()=>generate({only:+$('editTrack').value,alternate:true});
 $('example').onclick=()=>{
