@@ -2,6 +2,8 @@
 
 A browser-based music sketchpad: hum a melody, play your computer keyboard, draw notes, or generate an arrangement and edit it. **Experimental prototype**, with English as the default and a Traditional Chinese language switch. Your language choice is remembered on this browser.
 
+**[Try it in your browser](https://arklantis.github.io/loop-garden/)** (no install or account needed)
+
 ![Loop Garden editor](docs/screenshot.png)
 
 ## Run locally
@@ -16,7 +18,7 @@ npm start
 
 Open http://127.0.0.1:8766/ . No dependency installation, API key or account is required. Click a piano key or Try example to start. The local server must stay running while you use the app.
 
-This is a static browser app. You can also serve these files from a remote static host; microphone access requires HTTPS (localhost is allowed for development). The included server deliberately listens only on localhost and is a development helper, not a public hosting server. Publishing this repository alone does not publish a playable website.
+This is a static browser app. You can also serve these files from a remote static host; microphone access requires HTTPS (localhost is allowed for development). The included server deliberately listens only on localhost and is a development helper, not a public hosting server. The [hosted version](https://arklantis.github.io/loop-garden/) is served by GitHub Pages from the `main` branch.
 
 ## Make a loop
 
